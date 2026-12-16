@@ -14,17 +14,15 @@
 #   com.trim.face_det face_det.bin 把 ONNX 启动命令改写成 RKNN
 # 原程序一律备份为 *.real，不动内核 / DTB / /boot / 服务单元。
 #
-# 动作：
+# 动作（与应用中心三个按钮一一对应）：
 #   status     只读检测：内核是否漂移、包装器还在不在、问题是否仍存在
-#   enable     开启（=install，幂等）：装包装器并重启 ai_manager
-#   repair     修复：适合 OTA 换内核 / 覆盖 /usr/trim 之后重打；等价于 enable，
-#              但会先跑一遍检测并把「这次到底改了什么」写清楚
-#   stop       停止：把三处还回官方原版（保留 .real），ai_manager 重启
-#   uninstall  卸载：stop + 清掉状态留痕（应用中心卸载时走这个）
+#   enable     启用（=install，幂等）：先检测，再装/刷新包装器并激活（重启 ai_manager）
+#   stop       停用：回退成系统原始状态（保留 *.real），再次「启用」时会检测后重装并激活
+#   uninstall  卸载：停用 + 清掉状态留痕
 #
 # 兼容旧名：install -> enable，rollback -> uninstall
 #
-# 用法：sudo bash fnos_s2_npu_fix.sh [status|enable|repair|stop|uninstall]
+# 用法：sudo bash fnos_s2_npu_fix.sh [status|enable|stop|uninstall]
 # ==============================================================================
 
 set -u
@@ -35,7 +33,6 @@ MARKER='@@S2NPUFIX-WRAPPER@@'
 ACTION="${1:-status}"
 case "$ACTION" in
   install)  ACTION=enable ;;
-  fix)      ACTION=repair ;;
   rollback) ACTION=uninstall ;;
 esac
 SCRIPT_NAME="$(basename "$0")"
@@ -117,7 +114,7 @@ report() {
   if [ -n "$kstate" ]; then
     say "打补丁时内核: $kstate"
     if [ "$kstate" != "$kcur" ]; then
-      say "  ! 内核已变（很可能做过 OTA）：旧包装器多半被 /usr/trim 覆盖，需要「修复」"
+      say "  ! 内核已变（很可能做过 OTA）：旧包装器多半被 /usr/trim 覆盖，需要「停用」后重新「启用」"
     fi
   else
     say "打补丁时内核: （无记录）"
@@ -143,7 +140,7 @@ report() {
       legacy-wrapper)
         n_wrap=$((n_wrap + 1))
         say "  $name"
-        say "      状态=旧版包装器（可执行但无版本标记，建议修复刷新）  大小=$(sz "$b")"
+        say "      状态=旧版包装器（可执行但无版本标记，停用后重新启用即刷新）  大小=$(sz "$b")"
         say "      原程序备份=$( [ -f "$b.real" ] && echo "$(sz "$b.real") B" || echo '缺失！')"
         ;;
       missing)
@@ -180,12 +177,12 @@ report() {
   say "---- 结论 ----"
   if [ "$n_wrap" = 3 ]; then
     if [ -n "$kstate" ] && [ "$kstate" != "$kcur" ]; then
-      say "  已被 OTA 覆盖的可能性高（内核变了）→ 建议「修复」"
+      say "  已被 OTA 覆盖的可能性高（内核变了）→ 「停用」再「启用」即重打"
     else
       say "  已修复：三处包装器在位，ai_manager=$(systemctl is-active ai_manager 2>/dev/null)"
     fi
   elif [ "$n_wrap" -ge 1 ]; then
-    say "  半修复：$n_wrap/3 处是包装器 → 建议「修复」补齐"
+    say "  不完整：$n_wrap/3 处是包装器 → 「停用」再「启用」即补齐"
   else
     say "  未修复：三处均为原生或缺失"
   fi
@@ -431,24 +428,23 @@ case "$ACTION" in
     report
     exit 0
     ;;
-  enable|repair|stop|uninstall)
+  enable|stop|uninstall)
     exec > >(tee -a "$LOG") 2>&1
     log "========== $ACTION 开始（脚本 $SCRIPT_VER） =========="
     report
     case "$ACTION" in
-      enable|repair) do_enable ;;
+      enable)        do_enable ;;
       stop)          do_stop ;;
       uninstall)     do_uninstall ;;
     esac
     exit $?
     ;;
   *)
-    echo "用法: sudo bash $SCRIPT_NAME [status|enable|repair|stop|uninstall]" >&2
+    echo "用法: sudo bash $SCRIPT_NAME [status|enable|stop|uninstall]" >&2
     echo "  status    只读检测" >&2
-    echo "  enable    开启（幂等）" >&2
-    echo "  repair    修复（OTA 覆盖 /usr/trim 之后用）" >&2
-    echo "  stop      停止：还原官方原版，保留 .real" >&2
-    echo "  uninstall 卸载：还原并清掉状态" >&2
+    echo "  enable    启用：先检测，再装/刷新包装器并激活（幂等）" >&2
+    echo "  stop      停用：回退成系统原始状态，保留 .real，可再启用" >&2
+    echo "  uninstall 卸载：停用并清掉状态留痕" >&2
     exit 2
     ;;
 esac

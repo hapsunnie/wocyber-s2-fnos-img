@@ -9,45 +9,49 @@ S2 NPU 修复 1.1.0 —— 校验与说明
   实测 12-16 那次 OTA（c1202 → c1276）就是这样：appcenter 显示 running，
   /var/lib/s2npufix/state 还写着旧内核，三处却已经是原生 ELF。
 
-  1.1.0 把动作拆成四个，并补一屏只读检测。
+  1.1.0 把动作对齐到应用中心真实存在的三个按钮，并补一屏只读检测。
+  不另造「修复」这类界面上找不到的名词。
 
-【四个动作（脚本 fnos_s2_npu_fix.sh）】
-  status     只读检测，不改任何东西（默认动作）
-  enable     开启＝装/刷新三处包装器，幂等（别名 install）
-  repair     修复＝OTA 覆盖之后重打；动作同 enable，但先检测、后落地、末尾逐处复核
-  stop       停止＝三处还原成官方原版，*.real 保留，应用仍在，可再开启
-  uninstall  卸载＝stop + 清状态留痕（别名 rollback）
+【三个动作（脚本 fnos_s2_npu_fix.sh）】
+  enable     启用＝先检测，再装/刷新三处包装器并激活（重启 ai_manager）
+             幂等；OTA 换内核后也点这一下（别名 install）
+  stop       停用＝回退成系统原始状态（三处还原为官方原版，*.real 保留），
+             应用还在；再次「启用」会重新检测、重装并激活
+  uninstall  卸载＝停用 + 清掉状态留痕（别名 rollback）
+  status     只读检测（默认动作），不改任何东西
 
   应用中心映射（cmd/main）：
     start / restart -> enable
     stop            -> stop（返回 0，卡片显示「已停止」）
     status          -> 三处全是本版包装器才返回 0，否则非 0（被覆盖后显示未运行）
+    upgrade_callback-> enable（覆盖安装高阶版本时同口径重打）
+    uninstall_callback -> uninstall
 
 【检测屏输出什么】
   · 机型 / compatible / 当前内核
-  · 打补丁时的内核（读 /var/lib/s2npufix/state）。与当前内核不一致 → 直接提示
-    「内核已变，很可能做过 OTA，旧包装器多半被覆盖，需要修复」
+  · 上次启用时的内核（读 /var/lib/s2npufix/state）。与当前内核不一致 → 直接提示
+    「内核已变，很可能做过 OTA，旧包装器多半被覆盖，需要停用后重新启用」
   · 三处现状，逐处判为：原生 ELF / 本版包装器 / 旧版包装器 / 异常 / 缺失，
     并给出大小、mtime、*.real 备份大小（缺失会标「缺失！」）
   · core_mask 证据数（在原程序与同目录 rknn 库里检索）→ 0 处即「官方可能已修，可以停用」
   · ai_manager 状态、AI Runtime、两个 rknn 模型、/proc/rknpu/load
-  · 结论行：已修复 / 半修复 N/3 / 未修复 / 疑似被 OTA 覆盖（建议修复）
+  · 结论行：已生效 / 不完整 N/3 / 未修复 / 疑似被 OTA 覆盖（停用后重新启用即重打）
 
   包装器带标记 @@S2NPUFIX-WRAPPER@@ 与版本号，旧版包装器（无标记但有 .real）
-  会被识别成「旧版包装器」，repair 时直接刷新，不会误备份、不会误删原程序。
+  会被识别成「旧版包装器」，启用时直接刷新，不会误备份、不会误删原程序。
 
 【落地安全】
   · 备份只在一个前提下做：当前文件确实是 ELF（head -c 4 判魔数）且没有 *.real
   · 非 ELF、非本脚本包装器的「异常态」一律跳过，不破坏
   · 还原只动这三个程序；不碰内核 / DTB / /boot / 服务单元 / libhwinfo 链接
-    （1.0.0 已删掉旧版 rollback 里无条件把 libhwinfo.so.0 指回旧版本的那段，
+    （1.0.0 已删掉旧版回滚里无条件把 libhwinfo.so.0 指回旧版本的那段，
       本版保持删除态）
 
 【产物】
   文件      pkg/S2-npu-fix-1.1.0.fpk
-  大小      142,518 B
-  sha256    81c9800c5840fe6e37e022f2e6795536d5ef7a746820830e4f54d8860d54f5d1
-  app.tgz   md5 1293877b4d7a8e19b8b2476493ad6ac9（manifest checksum 与此一致）
+  大小      142,363 B
+  sha256    25254895034c856c1082b6e66b15cfa5ffda5d0ea22068d8d0030c1392c4ebd3
+  app.tgz   md5 d89fc412b74d5fc0c5986b30b8367c55（manifest checksum 与此一致）
   成员      21 个，与 1.0.0 同名同序；外层为 gzip 容器
   归档      1.0.0 成品移入 Previous_Versions/S2-npu-fix-1.0.0.fpk
 
@@ -57,16 +61,16 @@ S2 NPU 修复 1.1.0 —— 校验与说明
   2) manifest：version = 1.1.0，checksum 与 app.tgz md5 一致
   3) wizard/install、wizard/uninstall 均能通过 JSON 解析
   4) status 实跑（此时该机 OTA 后、应用已卸载）：
-       当前内核 6.18.18.c1276-trim / 打补丁时内核（无记录）
+       当前内核 6.18.18.c1276-trim / 上次启用时的内核（无记录）
        三处 = 原生 ELF（982,928 / 1,003,424 / 962,448 B，mtime 2026-11-17）
        core_mask 证据 5 处 → 问题仍在
        ai_manager active、AI Runtime 在位、两个 rknn 模型有、NPU load 0%
        结论：未修复
 
-【上机验收建议（改动作前先跑 status 留底）】
+【上机验收（先 status 留底）】
   sudo bash /var/lib/s2npufix/fnos_s2_npu_fix.sh status
   sudo bash /var/lib/s2npufix/fnos_s2_npu_fix.sh enable
-  sudo bash /var/lib/s2npufix/fnos_s2_npu_fix.sh status        # 应显示「已修复」
+  sudo bash /var/lib/s2npufix/fnos_s2_npu_fix.sh status        # 应显示已在位
   sudo bash /var/lib/s2npufix/fnos_s2_npu_fix.sh stop          # 应回到「原生 ELF」
   sudo bash /var/lib/s2npufix/fnos_s2_npu_fix.sh enable
   相册重新点一次「使用人脸识别」后：

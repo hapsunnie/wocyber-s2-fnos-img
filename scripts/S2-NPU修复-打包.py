@@ -43,7 +43,7 @@ FIXED_MTIME = 1735689600  # 2025-01-01 00:00:00 UTC，固定值保证可复现
 
 # 期望指纹（防呆：源文件被误改时直接报错，别打出一个不知道内容的包）
 EXPECT = {
-    "app/scripts/fnos_s2_npu_fix.sh": "4be824c75e27f65f8ffe290f6b95009d979e40ded50df4fd61ffaffba0e0a9c3",
+    "app/scripts/fnos_s2_npu_fix.sh": "1a04d99142a5bb2f6db45e1e8f1b45b1bb2020d718602ed2bc30ecc5cdf4b868",
     "app/scripts/precheck.sh": "bc1effdad33b59abf9ee33e07188d533a3c33bec9f1f1f34eba718261ff0c7a1",
 }
 
