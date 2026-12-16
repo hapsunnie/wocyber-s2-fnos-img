@@ -66,14 +66,16 @@
 
 ## 5. 做镜像
 
+**底图从哪来**：到 <https://fnnas.com/download-arm> 自行下载最新的**「友善 NanoPi R5C」**镜像（本仓库不提供、不转存官方镜像）。S2 与 R5C 同为 RK3568，官方 arm 镜像里只有 R5C 这一档能作 S2 的底图。
+
 ```bash
-# 语法：底图 + base 包 + 自愈包 三个位置参数
+# 先准备底图：到 https://fnnas.com/download-arm 自行下载最新「友善 NanoPi R5C」镜像
 sudo bash S2镜像制作-1.2.1.sh <底图.img> <s2-base-pkg-1.0.6.run> <S2自愈-2.0.2.run> \
      -o <输出.img>
 
 # 例
 sudo bash S2镜像制作-1.2.1.sh \
-     fnos_Mainland-PE_arm_1.2.0701_S2_2882.img \
+     fnos_arm_r5c_xxxx.img \
      pkg/s2-base-pkg-1.0.6.run \
      pkg/S2自愈-2.0.2.run \
      -o fnos_S2_base106_healB202.img
