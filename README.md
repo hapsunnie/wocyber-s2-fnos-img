@@ -6,7 +6,7 @@
 
 - 作者：hapsunnie
 - 适用机型：WOCYBER / 智小惠 S2（RK3568）
-- 当前镜像脚本：**1.2.3**　配套基础包：**1.0.8**　配套自愈：**2.0.2（B 档）**
+- 当前镜像脚本：**1.2.4**　配套基础包：**1.0.8**　配套自愈：**2.0.2（`--model 1|2|3` 选档，默认 2）**
 - 管家可选件：**S2 硬件管家 2.0.5**（装了就在内嵌温控之上做自定义，不装也能正常用）
 
 ---
@@ -72,18 +72,23 @@
 
 ```bash
 # 先准备底图：到 https://fnnas.com/download-arm 自行下载最新「友善 NanoPi R5S」镜像
-sudo bash S2镜像制作-1.2.3.sh <底图.img> <s2-base-pkg-1.0.8.run> <S2自愈-2.0.2.run> \
-     -o <输出.img>
+sudo bash S2镜像制作-1.2.4.sh <底图.img> <s2-base-pkg-1.0.8.run> \
+     --model <1|2|3> -o <输出.img>
 
-# 例
-sudo bash S2镜像制作-1.2.3.sh \
+# 例（自愈档位只改一个数字）
+sudo bash S2镜像制作-1.2.4.sh \
      fnos_arm_r5s_xxxx.img \
      pkg/s2-base-pkg-1.0.8.run \
-     pkg/S2自愈-2.0.2.run \
-     -o fnos_S2_base107_healB202.img
+     --model 2 \
+     -o fnos_S2_base108_heal2_202.img
 
-# 可选参数
--o, --out <file>  输出镜像路径（不给则默认 <底图名>.s2.img）
+# 参数
+--model <1|2|3>   自愈档位，与 S2自愈-*.run 菜单同一套编号，默认 2：
+                  1 = A 模式  开机一次
+                  2 = B 模式  A + 关机前
+                  3 = C 模式  A + B + 运行期实时 + 每日巡检
+--heal <file>     自愈包路径（不给就在 base 包同目录 / 其下 pkg / ./pkg 里找 S2自愈-*.run，取版本最高者）
+-o, --out <file>  输出镜像路径（不给则默认 <底图名>.heal<档位>.img）
 --fan <file>      用更新的风扇包覆盖 base 内建三件（调该包的 --stage；一般不需要）
 --plan            只验包 + 打印落点计划，不复制、不挂载、不产出
 --keep            保留临时解包目录，便于排查
@@ -94,7 +99,7 @@ sudo bash S2镜像制作-1.2.3.sh \
 
 ```bash
 S2MK_ROOT=/tmp/box/root S2MK_BOOT=/tmp/box/boot \
-  bash S2镜像制作-1.2.3.sh <占位.img> pkg/s2-base-pkg-1.0.8.run pkg/S2自愈-2.0.2.run --plan
+  bash S2镜像制作-1.2.4.sh <占位.img> pkg/s2-base-pkg-1.0.8.run --model 3 --plan
 # 需先手放一份 /tmp/box/boot/fnEnv.txt 当样本
 ```
 
@@ -135,10 +140,10 @@ tail -5 /var/log/s2-fan-hdd.log
 
 | 组件 | 当前 | 上一版 | 关键差异 |
 |---|---|---|---|
-| 镜像脚本 | 1.2.3 | 1.2.2 | 版本闸跟到 base 1.0.8；逻辑零变化 |
+| 镜像脚本 | 1.2.4 | 1.2.3 | 自愈档位改 `--model 1\|2\|3`（同自愈包菜单编号），不再手改脚本里的 HEAL_TIER；自愈包可省略走自动定位 |
 | 基础包 | 1.0.8 | 1.0.7 | 修 /boot 被误挂只读（grep `ro` 命中 `errors=remount-ro`）；落点十项一字未改 |
 | 风扇引擎 | 1.2.2（13,187 B） | 1.2.1 | state 与当前曲线不自洽 → 丢弃回差沿用，改 conf 立即生效 |
-| 自愈 | 2.0.2 | 2.0.1 | B 档 |
+| 自愈 | 2.0.2 | 2.0.1 | 三档 a/b/c 由镜像脚本 `--model 1\|2\|3` 选择 |
 | 硬件管家 | 2.0.5 | 2.0.4 | native 交回内嵌引擎，卡片 1.2.4 |
 | S2 NPU 修复 | 1.1.0（可选 fpk） | 1.0.0 | 三动作对齐应用中心（启用/停用/卸载）+ 检测屏；OTA 换内核后点「启用」即重装激活。绕官方 rk356x NPU bug，**不进镜像** |
 
@@ -157,7 +162,7 @@ d4d7796d9756118e5892c0ad4abf41ad178cb257a928985c073732512cb7495a  S2硬件管家
 
 | 资产 | 仓库文件 |
 |---|---|
-| `S2-mk-1.2.2.sh` | `scripts/S2镜像制作-1.2.3.sh` |
+| `S2-mk-1.2.4.sh` | `scripts/S2镜像制作-1.2.4.sh` |
 | `S2-fan-1.2.2.sh` | `scripts/S2风扇温控-1.2.2.sh` |
 | `s2-base-pkg-1.0.8.run` | `pkg/s2-base-pkg-1.0.8.run` |
 | `s2-ref-base-1.0.8.zip` | `pkg/s2-ref-base-1.0.8.zip` |
