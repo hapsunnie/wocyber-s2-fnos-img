@@ -54,13 +54,47 @@ S2 NPU 修复 1.0.0 —— 校验与改动记录（2026-12-16）
 
 【产物】
   文件      pkg/S2-npu-fix-1.0.0.fpk
-  大小      163,840 B
-  sha256    4cdfdcdf6f62d56f2fdcad139389892bf37c6c0ff26f4a82452f6211c6ae8a32
-  app.tgz   md5 70936d7422646bac861a32c37ba00200（manifest checksum 与此一致）
-  成员 15 个：
+  大小      174,080 B
+  sha256    c2c4d7dd7d7b72a37bfb9e7637151b6dd94f82a4a3470ac724d1ce0e9c34ab31
+  app.tgz   md5 c2b70e764e96f64f2a10b9dbb9d53754（manifest checksum 与此一致）
+  成员 21 个：
     cmd/ config/ wizard/ app.tgz LICENSE
-    cmd/install_callback cmd/install_init cmd/main cmd/uninstall_callback
-    config/privilege ICON.PNG ICON_256.PNG manifest wizard/install wizard/uninstall
+    cmd/config_callback cmd/config_init cmd/install_callback cmd/install_init cmd/main
+    cmd/uninstall_callback cmd/uninstall_init cmd/upgrade_callback cmd/upgrade_init
+    config/privilege config/resource ICON.PNG ICON_256.PNG manifest
+    wizard/install wizard/uninstall
+  app.tgz 内只有两个文件：scripts/fnos_s2_npu_fix.sh、scripts/precheck.sh
+
+【首次实机安装踩到的三处（已修，记下来免得下次重犯）】
+  ① config/resource 是应用中心强制项
+     报错：Install Failed. required file config/resource is missing
+     本应用不建共享目录 → 按 mali-driver / FNvideo-HDMI 同一写法给空对象 {}。
+  ② cmd/ 下回调集合一个都不能少
+     报错：checkPackage .../cmd/uninstall_init is not exist
+     必须齐：config_init config_callback install_init install_callback uninstall_init
+             uninstall_callback upgrade_init upgrade_callback main
+     没有对应功能的一律 exit 0 占位；upgrade_callback 复跑 install（幂等）。
+  ③ install_init 跑在 app.tgz 展开之前
+     现象：APP_INSTALL_FAILED_INSTALL_INIT_EXCEPTION —— 闸口去 <DEST>/scripts 找脚本，
+           当时还没展开，SRC 为空。
+     解法：install_init 由 precheck.sh 现场生成（bash -s + heredoc 内联同一份脚本），
+           自带闸口、不依赖 app/；退出码取 precheck 的 0/1，输出写 TRIM_TEMP_LOGFILE。
+  另：app.tgz 的根必须是 scripts/...，不能是 app/scripts/...
+     （写成后者会被展开到 <DEST>/app/scripts，install_callback 找不到 payload）。
+
+【实机安装实测（251，2026-12-16 19:50 卸载 → 20:02 装 fpk）】
+  1) 先用 /tmp/s2npu-fix.sh rollback 卸掉手打版：
+     三处还原为 ELF（950,160 / 978,848 / 950,160 B），.real 消失，
+     libhwinfo.so.0 仍指向 0.8（证明删掉的那段确实没在起作用），ai_manager active。
+  2) appcenter-cli install-fpk <fpk> → code 10111（下载链路，本机可用性差）不通；
+     appcenter-cli install-local -d <解开目录> → Installation complete。
+  3) 安装后核对：
+     · appcenter-cli list → s2npufix 1.0.0 running
+     · 三处均为包装器（1,406 / 359 / 359 B）+ 各自 .real 原版在位
+     · /var/lib/s2npufix/state：rc=0，kernel=6.18.18.c1202-trim，三处 wrapper
+     · ai_manager active；NPU load 0%（空闲）
+     · /var/log/s2-npu-fix.log 尾部完整记录 install 各步与验证提示
+  4) 闸口在真机上的输出即上一节那 7 处证据，RC=0。
 
 【包内结构与口径】
   install_init       → 跑 precheck.sh，输出经 TRIM_TEMP_LOGFILE 回显给向导；非 0 即阻断

@@ -70,20 +70,25 @@ def add_file(tf, arcname, path, mode=0o644):
 
 
 def build_app_tgz(out_path):
-    """把 npu-fix-src/app/ 打成 app.tgz（gzip，mtime=0，条目排序）"""
+    """把 npu-fix-src/app/ 的内容打成 app.tgz（gzip，mtime=0，条目排序）
+
+    注意：app.tgz 的根就是 app 目录的内容 —— 成员是 scripts/... 而不是 app/scripts/...。
+    写成 app/scripts 会让应用中心把它展开到 <DEST>/app/scripts，
+    install_callback 在 <DEST>/scripts 下找不到 payload（实测踩过一次）。
+    """
+    appdir = os.path.join(SRC, "app")
     files = []
-    for root, dirs, names in os.walk(os.path.join(SRC, "app")):
+    for root, dirs, names in os.walk(appdir):
         dirs.sort()
         for n in sorted(names):
             full = os.path.join(root, n)
-            rel = os.path.relpath(full, SRC).replace(os.sep, "/")
+            rel = os.path.relpath(full, appdir).replace(os.sep, "/")
             files.append((rel, full))
     files.sort()
 
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w", format=tarfile.GNU_FORMAT) as tf:
-        # 目录条目（app/、app/scripts/）先入，与官方 tar 口径一致
-        for d in ("app", "app/scripts"):
+        for d in ("scripts",):
             ti = tarfile.TarInfo(d)
             ti.type = tarfile.DIRTYPE
             ti.mode = 0o755
@@ -92,14 +97,49 @@ def build_app_tgz(out_path):
             ti.uname = ti.gname = "root"
             tf.addfile(ti)
         for rel, full in files:
-            if rel.startswith("app/"):
-                # .sh 一律 0755，其余 0644
-                mode = 0o755 if rel.endswith(".sh") else 0o644
-                add_file(tf, rel, full, mode)
+            # .sh 一律 0755，其余 0644
+            mode = 0o755 if rel.endswith(".sh") else 0o644
+            add_file(tf, rel, full, mode)
 
     with open(out_path, "wb") as f:
         with gzip.GzipFile(fileobj=f, mode="wb", mtime=0) as gz:
             gz.write(raw.getvalue())
+    return out_path
+
+
+def gen_install_init(out_path):
+    """install_init 由 precheck.sh 现场生成。
+
+    关键约束（实测踩到的）：安装时 appcenter 先跑 cmd/install_init，此刻 app.tgz
+    还没展开 —— 所以闸口脚本不能从 app/scripts 里取，必须自带。这里把 precheck.sh
+    原文塞进来用 bash -s 跑，单一真源不复制逻辑：
+      · 退出码取自 bash -s（即 precheck 的 0/1），通过 OUT=$(...) 的 $? 拿到；
+      · 输出同时写进 TRIM_TEMP_LOGFILE（向导里能看到逐条结论）；
+      · 外壳只用 POSIX 语法，appcenter 用 sh 或 bash 调都成立。
+    """
+    with open(os.path.join(SRC, "app/scripts/precheck.sh"), "r", encoding="utf-8") as f:
+        body = f.read()
+    # 去掉 precheck 自己的 shebang（它作为 bash -s 的输入体）
+    lines = body.splitlines(True)
+    if lines and lines[0].startswith("#!"):
+        lines = lines[1:]
+    inner = "".join(lines).rstrip("\n")
+    if "S2GATE" in inner:
+        sys.exit("✗ precheck.sh 里出现了 heredoc 结束符 S2GATE，换个标记再打包")
+    script = (
+        "#!/bin/bash\n"
+        "# 自动生成，勿手改 —— 来源 npu-fix-src/app/scripts/precheck.sh（打包器生成）\n"
+        "# 安装前 app.tgz 尚未展开，闸口必须自带，不能依赖 app/\n"
+        'LOG_OUT="${TRIM_TEMP_LOGFILE:-/dev/null}"\n'
+        'OUT="$(bash -s 2>&1 <<\'S2GATE\'\n'
+        + inner
+        + "\nS2GATE\n)\"\n"
+        "RC=$?\n"
+        'printf \'%s\\n\' "$OUT" > "$LOG_OUT" 2>/dev/null\n'
+        'exit "$RC"\n'
+    )
+    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(script)
     return out_path
 
 
@@ -140,10 +180,22 @@ def main():
     outer = []
     outer.append(("app.tgz", tmp_app, 0o644))
     outer.append(("LICENSE", os.path.join(REPO, "LICENSE"), 0o644))
-    for name, mode in (("cmd/install_callback", 0o755), ("cmd/install_init", 0o755),
-                       ("cmd/main", 0o755), ("cmd/uninstall_callback", 0o755)):
-        outer.append((name, os.path.join(SRC, name), mode))
+    # 应用中心会逐个校验这个集合，少一个就报
+    # 「checkPackage .../cmd/<name> is not exist」。空的用 exit 0 占位（无常驻服务、无可配置项）。
+    # install_init 不在此列：它由 precheck.sh 现场生成（见 gen_install_init）。
+    tmp_init = os.path.join(os.path.dirname(out), ".install_init.build")
+    gen_install_init(tmp_init)
+    outer.append(("cmd/install_init", tmp_init, 0o755))
+    for name in ("cmd/config_callback", "cmd/config_init",
+                 "cmd/install_callback",
+                 "cmd/main",
+                 "cmd/uninstall_callback", "cmd/uninstall_init",
+                 "cmd/upgrade_callback", "cmd/upgrade_init"):
+        outer.append((name, os.path.join(SRC, name), 0o755))
     outer.append(("config/privilege", os.path.join(SRC, "config/privilege"), 0o644))
+    # config/resource 是应用中心强制项（缺它会报 Install Failed. required file config/resource is missing）。
+    # 本应用不建共享目录，按 mali-driver / FNvideo-HDMI 同一写法给空对象。
+    outer.append(("config/resource", os.path.join(SRC, "config/resource"), 0o644))
     outer.append(("ICON.PNG", os.path.join(SRC, "ICON.PNG"), 0o644))
     outer.append(("ICON_256.PNG", os.path.join(SRC, "ICON_256.PNG"), 0o644))
     outer.append(("manifest", tmp_man, 0o644))
@@ -163,7 +215,7 @@ def main():
         for name, path, mode in outer:
             add_file(tf, name, path, mode)
 
-    for p in (tmp_app, tmp_man):
+    for p in (tmp_app, tmp_man, tmp_init):
         try:
             os.remove(p)
         except OSError:
