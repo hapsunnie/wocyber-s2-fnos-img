@@ -4,17 +4,23 @@ S2 硬件管家 2.0.5 —— 指纹与改动（2026-12-16）
 governor 写回 enabled，而是交回内嵌引擎独占 —— 从「两个写者互抢 cur_state」变成单写者。
 
 【产物】
-  s2hwctl-2.0.5.fpk                 251,102 B（2026-12-16 同版号文案修复后）
-  sha256 409852981e125f47d2439fd225d81835820d05fd162ebc3319f871307f7c3af0
+  s2hwctl-2.0.5.fpk                 251,083 B（2026-12-16 文案终版：去版本号 + 改下载链接）
+  sha256 d4d7796d9756118e5892c0ad4abf41ad178cb257a928985c073732512cb7495a
+  上一版（已作废）251,102 B / 409852981e125f47d2439fd225d81835820d05fd162ebc3319f871307f7c3af0
   旧口径（文案修复前，已作废） 251,011 B / 7ace290c344cb225c0e750e176afc0003e13945f6442dd00d801cae116b696b4
   同 sha 副本：S2硬件管家-2.0.5.fpk / S2-HW-Manager-2.0.5.fpk /
               wocyber-s2-thermal/pkg/S2硬件管家-2.0.5.fpk
   卡片 fan-curve 版本 1.2.3 → 1.2.4
 
-【同版号文案修复（2026-12-16 二次）】
-  只换 fpk 外层两处文本，app.tgz 原样搬运，程序体零改动：
-    · manifest   desc/changelog 里「基础包 1.0.6」补注「当前 1.0.7 / 引擎 1.2.2」
-    · wizard/install  两条 helpText 改指 wocyber-s2-fnos-img 与 Release v1.2.2
+【同版号文案修复（2026-12-16 共三次，程序体始终零改动）】
+  只换 fpk 外层文本，app.tgz 原样搬运。三次都是同版号 2.0.5：
+    二次：manifest desc/changelog 补注版本；wizard 两条 helpText 改指 wocyber-s2-fnos-img
+    三次（终版）：wizard/install 与 wizard/README.md 全面去掉组件版本号
+              —— 不再写死「镜像脚本 1.2.2 / 基础包 1.0.7 / 引擎 1.2.2 / 自愈 2.0.2 /
+                 DTB r1 / 自愈 1.0.1 与 1.1.17-r12 / NPU 脚本版本 / Release tag v1.2.2」，
+                 统一表述为「具体版本随发布页滚动，不在本页固定」
+              下载入口统一改为仓库目录 https://github.com/hapsunnie/wocyber-s2-fnos-img/tree/main/pkg
+              （不再用 /releases/tag/... 与 /releases/latest 这类会漂移的入口）
   自证：app.tgz md5 仍 46152b327a90bb9d42da11daf20cee10，manifest checksum 未变；
         24 个归档条目顺序一致，除这两个文本外 22 个文件逐字节相同。
   注意：源工程 wocyber-s2-1.4.27 早已停更，其 app/ 与线上 2.0.5 已不同
