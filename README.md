@@ -67,16 +67,31 @@
 ## 5. 做镜像
 
 ```bash
-# 1) 准备官方底图（刷机后可跑的 fnOS arm 镜像）
-#    默认名 fnos_Mainland-PE_arm_1.2.0701_S2_2882.img
+# 语法：底图 + base 包 + 自愈包 三个位置参数
+sudo bash S2镜像制作-1.2.1.sh <底图.img> <s2-base-pkg-1.0.6.run> <S2自愈-2.0.2.run> \
+     -o <输出.img>
 
-# 2) 跑脚本（需 root，会挂载镜像分区写入 eMMC 根与 /boot）
-sudo ./S2镜像制作-1.2.1.sh /path/to/base.img
+# 例
+sudo bash S2镜像制作-1.2.1.sh \
+     fnos_Mainland-PE_arm_1.2.0701_S2_2882.img \
+     pkg/s2-base-pkg-1.0.6.run \
+     pkg/S2自愈-2.0.2.run \
+     -o fnos_S2_base106_healB202.img
 
-# 常用参数
---out  <file>     指定输出镜像名（默认 fnos_S2_base106_healB202.img）
---fan  <file>     覆盖风扇引擎文件（默认用基础包自带的 1.2.1，一般不需要）
+# 可选参数
+-o, --out <file>  输出镜像路径（不给则默认 <底图名>.s2.img）
+--fan <file>      用更新的风扇包覆盖 base 内建三件（调该包的 --stage；一般不需要）
+--plan            只验包 + 打印落点计划，不复制、不挂载、不产出
+--keep            保留临时解包目录，便于排查
 --allow-ver       跳过包版本闸（默认死认 base 1.0.6 / 自愈 2.0.2）
+```
+
+沙盒自测（不碰真镜像，只验清单与落点）：
+
+```bash
+S2MK_ROOT=/tmp/box/root S2MK_BOOT=/tmp/box/boot \
+  bash S2镜像制作-1.2.1.sh <占位.img> pkg/s2-base-pkg-1.0.6.run pkg/S2自愈-2.0.2.run --plan
+# 需先手放一份 /tmp/box/boot/fnEnv.txt 当样本
 ```
 
 脚本会做：

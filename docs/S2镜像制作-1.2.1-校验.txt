@@ -1,0 +1,41 @@
+S2 镜像制作 1.2.1 —— 指纹与改动（2026-12-16）
+
+【一句话】配 base 1.0.6（风扇引擎 1.2.1）。风扇三件的落地复核从"挂了 --fan 才查"
+改成"无条件必查"，并新增一条反向断言：镜像里只要出现 /etc/s2-fan-hdd.conf 就判失败。
+
+【产物】
+  S2镜像制作-1.2.1.sh            27,284 B
+  sha256 11c680c80ce4b3d16007bf58da6839cd2d93af3f80fc32f000aca87986337d1a
+  S2MK_VER=1.2.1   WANT_BASE_VER=1.0.6   WANT_HEAL_VER=2.0.2   HEAL_TIER=b
+
+【与 1.2.0 的差异（只有这些）】
+  1) 版本闸：WANT_BASE_VER 1.0.5 → 1.0.6；头部注释与示例路径同步（输出名 base106）
+  2) 计划输出：无条件打印风扇四项（引擎 755 / service / timer / timers.target 自启），
+     不再只在 --fan 时才出现；--fan 段文案改"覆盖包（会覆盖 base 内建三件）"
+  3) 落地复核：风扇三件 + timers.target.wants 软链 + bash -n 从 if [ -n "$FANPKG" ]
+     里提出来，改成每次必查（base 1.0.6 自带风扇，不查等于漏检）
+  4) 新增反向断言：$MNT_ROOT/etc/s2-fan-hdd.conf 存在 → err + bad++，
+     文案"conf 不进包（用户手调不许被覆盖），请查 base 包"；不存在 → ok
+  5) --fan 分支不再把 /etc/s2-fan-hdd.conf 列入落点（风扇包 1.2.x 的 --stage 只出三件）
+  6) 收尾自检提示：--status 注释由"base 六项"改"base 十项（含风扇三件）"
+  → 其余逻辑（包体校验、挂载、map_dst、base 运行态、自愈 B 档、身份戳、失败删产物）零变化
+
+【为什么要这条反向断言】
+  引擎首次运行会自建 /etc/s2-fan-hdd.conf（内建默认曲线），用户手调后不该被任何流程覆盖。
+  一旦哪天有人把 conf 塞进 base 包或风扇包，自愈重放 manifest 就会把用户的曲线打回默认 ——
+  这类错误在成品上很难发现，所以在镜像阶段就用"出现即失败"卡死。
+
+【沙盒实测（VM，S2MK_ROOT/S2MK_BOOT，未碰真镜像）】
+  RC=0，逐项各打 ✔，含：
+    2cce9cd4…  /usr/local/sbin/s2-fan-hdd.sh
+    timers.target.wants/s2-fan-hdd.timer
+    不嵌 /etc/s2-fan-hdd.conf（引擎首次运行自建，用户手调不被覆盖）
+  反向用例：预置一份 /etc/s2-fan-hdd.conf → RC=4，产物被删除
+
+【未验证】
+  真实底图（3.5 GB img）的挂载/落盘尚未跑过；只做了沙盒与 --plan 路径。
+  --fan 覆盖路径在 1.0.6 下未重测。
+
+【用法】
+  sudo bash S2镜像制作-1.2.1.sh <底图.img> <s2-base-pkg-1.0.6.run> <S2自愈-2.0.2.run> \
+       -o <输出.img> [--fan <风扇包.sh>] [--plan] [--keep] [--allow-ver]
