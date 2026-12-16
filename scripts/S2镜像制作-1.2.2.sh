@@ -33,7 +33,7 @@
 #     /etc/systemd/system/s2-fan-hdd.timer  OnBootSec=90 / OnUnitActiveSec=5
 #     enable → timers.target.wants/s2-fan-hdd.timer
 #   曲线 conf 不进包：引擎内建默认（SoC 70/75/85 → 1/2/5；HDD 45/50/55 → 2/3/5），
-#   首次运行自建 /etc/s2-fan-hdd.conf，用户手调后不会被自愈回写覆盖。
+#   不嵌 /etc/s2-fan-hdd.conf：引擎只 source、不会自动生成，要改曲线得手建；
 #   好处：OTA 覆盖系统区后，自愈重放 base manifest 即把温控挂回来，无需第二套逻辑。
 #
 # 可选：--fan <S2风扇温控-x.sh>（仅用于试用比 base 内更新的风扇包）
@@ -464,7 +464,7 @@ fi
     printf 'HEAL_TIER=%s\n' "$HEAL_TIER"
     printf 'HEAL_PAYLOAD_SHA256=%s\n' "$HEXP"
     printf 'FAN_VER=%s\n' "${FAN_VER:-base-${BASE_VER}内建}"
-    printf 'FAN_CONF=%s\n' "/etc/s2-fan-hdd.conf（引擎首次运行自建，用户手调不回写）"
+    printf 'FAN_CONF=%s\n' "/etc/s2-fan-hdd.conf（不嵌；引擎只读不生成，要改曲线请手建）"
     printf 'BASE_IMG=%s\n' "$(basename "$IMG")"
 } > "$MNT_ROOT/etc/s2-img-build.conf" || { err "写 /etc/s2-img-build.conf 失败"; bad=$((bad+1)); }
 ok "/etc/s2-img-build.conf"
@@ -522,7 +522,7 @@ if [ -f "$MNT_ROOT/etc/s2-fan-hdd.conf" ]; then
     err "镜像里出现了 /etc/s2-fan-hdd.conf：conf 不进包（用户手调不许被覆盖），请查 base 包"
     bad=$((bad+1))
 else
-    ok "不嵌 /etc/s2-fan-hdd.conf（引擎首次运行自建，用户手调不被覆盖）"
+    ok "不嵌 /etc/s2-fan-hdd.conf（引擎只 source 不生成，需用户手建）"
 fi
 
 if [ "$bad" -gt 0 ]; then

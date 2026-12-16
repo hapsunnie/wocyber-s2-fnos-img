@@ -44,7 +44,7 @@ SCSI = "scsi-rescan.service"
 FNENV_REF = "fnEnv.reference.txt"
 
 # 1.0.5：HDD+SoC 风扇温控进基础包（刚需）。conf 不进包 —— 引擎内建默认值，
-# 首次运行自建；用户手调曲线不会被自愈回写覆盖。
+# 引擎只 source、不生成；要改曲线由用户手建，自愈不回写。
 FAN_SH = "s2-fan-hdd.sh"
 FAN_SVC = "s2-fan-hdd.service"
 FAN_TMR = "s2-fan-hdd.timer"
@@ -779,7 +779,7 @@ IMG_HEAD = r'''#!/usr/bin/env bash
 #   /etc/systemd/system/@FANSVC@ @FANSVC_SIZE@ B  @FANSVC_SHA@
 #   /etc/systemd/system/@FANTMR@ @FANTMR_SIZE@ B  @FANTMR_SHA@
 #   并 enable @FANTMR@ → timers.target
-#   注意：/etc/s2-fan-hdd.conf 不进包 —— 引擎内建默认曲线，首次运行自建，
+#   注意：/etc/s2-fan-hdd.conf 不进包 —— 引擎内建默认曲线、只 source 不生成，
 #         用户手调后不会被自愈回写覆盖。
 #   改 /boot/fnEnv.txt：fdtfile=@FDTFILE@（只这一行）
 #
