@@ -4,13 +4,23 @@ S2 硬件管家 2.0.5 —— 指纹与改动（2026-12-16）
 governor 写回 enabled，而是交回内嵌引擎独占 —— 从「两个写者互抢 cur_state」变成单写者。
 
 【产物】
-  s2hwctl-2.0.5.fpk                 251,011 B
-  sha256 7ace290c344cb225c0e750e176afc0003e13945f6442dd00d801cae116b696b4
+  s2hwctl-2.0.5.fpk                 251,102 B（2026-12-16 同版号文案修复后）
+  sha256 409852981e125f47d2439fd225d81835820d05fd162ebc3319f871307f7c3af0
+  旧口径（文案修复前，已作废） 251,011 B / 7ace290c344cb225c0e750e176afc0003e13945f6442dd00d801cae116b696b4
   同 sha 副本：S2硬件管家-2.0.5.fpk / S2-HW-Manager-2.0.5.fpk /
               wocyber-s2-thermal/pkg/S2硬件管家-2.0.5.fpk
   卡片 fan-curve 版本 1.2.3 → 1.2.4
 
-【改了哪 5 个文件（其余逐字节不变）】
+【同版号文案修复（2026-12-16 二次）】
+  只换 fpk 外层两处文本，app.tgz 原样搬运，程序体零改动：
+    · manifest   desc/changelog 里「基础包 1.0.6」补注「当前 1.0.7 / 引擎 1.2.2」
+    · wizard/install  两条 helpText 改指 wocyber-s2-fnos-img 与 Release v1.2.2
+  自证：app.tgz md5 仍 46152b327a90bb9d42da11daf20cee10，manifest checksum 未变；
+        24 个归档条目顺序一致，除这两个文本外 22 个文件逐字节相同。
+  注意：源工程 app/ 与线上 2.0.5 已漂移（build_fpk.py 重打的 app.tgz md5=4a4cb65d…），
+        故本次刻意不用 build_fpk.py 重打，改为在原包上换文本，避免顺带改程序体。
+
+【上一次改动（2.0.5 本体）：改了哪 5 个文件（其余逐字节不变）】
   app/agent/s2hw-daemon.py
     ① 新增常量 EXT_FAN_ENGINE / EXT_FAN_TIMER / EXT_FAN_TIMER_WANTS / EXT_FAN_OWNER
     ② 新增模块级函数 ext_fan_engine()：引擎可执行 + timer unit 在 + timers.target.wants
