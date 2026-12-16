@@ -17,8 +17,10 @@ governor 写回 enabled，而是交回内嵌引擎独占 —— 从「两个写�
     · wizard/install  两条 helpText 改指 wocyber-s2-fnos-img 与 Release v1.2.2
   自证：app.tgz md5 仍 46152b327a90bb9d42da11daf20cee10，manifest checksum 未变；
         24 个归档条目顺序一致，除这两个文本外 22 个文件逐字节相同。
-  注意：源工程 app/ 与线上 2.0.5 已漂移（build_fpk.py 重打的 app.tgz md5=4a4cb65d…），
-        故本次刻意不用 build_fpk.py 重打，改为在原包上换文本，避免顺带改程序体。
+  注意：源工程 wocyber-s2-1.4.27 早已停更，其 app/ 与线上 2.0.5 已不同
+        （用其 build_fpk.py 重打会得到 app.tgz md5=4a4cb65d…，而非 46152b32…）。
+        故唯一真源为已发布的 2.0.5 fpk 本身；本次刻意不用旧工程重打，
+        改为在原包上换文本，避免顺带改程序体。
 
 【上一次改动（2.0.5 本体）：改了哪 5 个文件（其余逐字节不变）】
   app/agent/s2hw-daemon.py
