@@ -3,6 +3,9 @@
 # 采样周期由 s2-fan-hdd.timer 决定（默认 5 s）。只写 pwm-fan 的 cur_state，
 # 不碰 dtb、不碰内核驱动、不改任何 trip 点；接管时只把绑了本风扇的 zone
 # 的 mode 置 disabled（1.2.1，GOV_HOLD=1），保证同一时刻只有一个写者。
+# 1.2.2：state 里的 (档, 阈值) 若不在当前 HDD_CURVE 里（用户改过 conf），丢弃回差沿用。
+#   1.2.1 及以前，改 conf 后老阈值仍参与回差判定，盘温卡在 老阈值-HYST 之上时风扇
+#   会一直停在旧档，新曲线等于不生效。现在曲线一变即重算，无需人工删 /run 的 state。
 set -u
 CONF="${S2FAN_CONF:-/etc/s2-fan-hdd.conf}"
 [ -f "$CONF" ] && . "$CONF"
@@ -159,6 +162,19 @@ trip_of() {
     return 1
 }
 
+# state 里沿用下来的 (档=档位, 阈值) 是否仍属于当前曲线。
+# 只要有一条对不上，就说明 conf 被换过（或曲线被改过），这对旧值不能再参与回差判定，
+# 否则老的 trip-HYST 会把风扇锁在旧档 —— 1.2.2 修复点。
+carry_ok() {
+    lv="$1"; th="$2"
+    [ "$lv" -gt 0 ] || return 1
+    [ "$th" -gt 0 ] || return 1
+    for pair in $HDD_CURVE; do
+        [ "${pair##*:}" = "$lv" ] && [ "${pair%%:*}" = "$th" ] && return 0
+    done
+    return 1
+}
+
 # ---------------------------------------------------------- 硬件管家让位判定
 # 管家的 MODE：native = 交回系统（新装默认）；auto = 由 s2hw-daemon 写 pwm1。
 hwctl_mode() {
@@ -275,6 +291,11 @@ main() {
         read -r LAST_L LAST_T < "$STATE" 2>/dev/null || true
         case "${LAST_L:-}" in ''|*[!0-9]*) LAST_L=0 ;; esac
         case "${LAST_T:-}" in ''|*[!0-9]*) LAST_T=0 ;; esac
+        # 1.2.2：state 与当前曲线不自洽 → 丢弃沿用，按新曲线重算（改 conf 立即生效）
+        if [ "$LAST_L" -gt 0 ] && ! carry_ok "$LAST_L" "$LAST_T"; then
+            log "曲线已变（state ${LAST_L}/${LAST_T} 不在当前 HDD_CURVE），丢弃回差沿用"
+            LAST_L=0; LAST_T=0
+        fi
     fi
     NEW_HDD_L=0; NEW_HDD_T=0
     if [ -n "$HDD" ]; then

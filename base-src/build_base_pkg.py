@@ -27,7 +27,7 @@ import sys
 import tarfile  # noqa: F401  (保留：便于将来换 tar 载体)
 import zipfile
 
-VER = "1.0.6"
+VER = "1.0.7"
 MARKER = "#__S2_REF_PAYLOAD_BELOW__"
 ZIP_NAME = "s2-ref-base-%s.zip" % VER
 RUN_NAME = "s2-base-pkg-%s.run" % VER
@@ -68,7 +68,7 @@ EXPECT = {
     RTC: (306, "072d55318d3a0acd2dfa82a79e00d2a837dceaa8d58de0f47dfa7635e69d2f3d"),
     SCSI: (814, "e194ac5baa841215b707040cd1892710c88f515aeee750dbaeb956d62c90e9a6"),
     # 以下三项必须与 S2风扇温控-1.2.0.sh 的 --stage 输出逐字节一致（唯一真源闸）
-    FAN_SH: (12003, "2cce9cd4890c96a837e1d788873fe9cf0646cb790360774b9827cb88045ca998"),
+    FAN_SH: (13187, "442b97a1c2ad7594b0f23c03d211cc4dd27865267f43860391e48967f8c5a510"),
     FAN_SVC: (183, "0cdca7b41b25753681291993b9f34d67155e9dd158f30a389b8217e021cd0f2d"),
     FAN_TMR: (161, "503c300231969ba43a8202a53bf9003a56dd4c6307957a194da9933eb0647c49"),
 }

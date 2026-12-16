@@ -1,0 +1,57 @@
+S2 风扇温控 1.2.2 / 基础包 1.0.7 —— 指纹与改动（2026-12-16）
+
+【一句话】修一个真缺陷：用户改 /etc/s2-fan-hdd.conf 后，state 里沿用的 (档, 阈值) 会拿
+老阈值继续参与回差判定，只要盘温卡在「老阈值 - HDD_HYST」之上，风扇就一直停在旧档位，
+新曲线形同虚设。1.2.2 起，state 与当前曲线不自洽就丢弃沿用，改 conf 立即生效。
+
+【产物】
+  引擎 s2-fan-hdd.sh            13,187 B
+       sha256 442b97a1c2ad7594b0f23c03d211cc4dd27865267f43860391e48967f8c5a510
+  风扇包 S2风扇温控-1.2.2.sh    31,320 B
+       sha256 8c683c2b7c1adeb2da57ae05a9835e1c9739fdf0de6f5b16e5955b99c1b2a7a1
+  基础包 s2-base-pkg-1.0.7.run  45,172 B
+       sha256 adc4905a2efca155d73e218fe3945ebe920cb632167f98e417073ba00f1a0e5d
+  参考库 s2-ref-base-1.0.7.zip  25,643 B
+       sha256 e21d8e5cc518c576093d986c7f6751276a594022f2e0f448b14340004231f635
+  镜像包 s2-base-pkg-img-1.0.7.run 25,413 B
+       sha256 d9ae9257e2b2c61c1e83e99d0bd25cc5bbb75be14029b7c3f8cfffb0da5fb706
+  窗口版 s2-base-pkg-1.0.7-窗口版.sh 54,167 B
+       sha256 38970ef0d2ca27f1fd583df3065d783a38fc6ee52c8c5c2797a7418a5c41d88a
+  镜像脚本 S2镜像制作-1.2.2.sh  27628 B
+       sha256 687df36545660a7cd4f779c79f738564528730b63f1b4f70bd6453be79fdcc3f
+
+【引擎改了什么（唯一一处逻辑）】
+  新增 carry_ok(档, 阈值)：判断 state 里这对 (档位, 阈值) 是否仍能在当前 HDD_CURVE 里
+  找到同一对 pair。主流程读 state 后加一步：
+
+    if [ "$LAST_L" -gt 0 ] && ! carry_ok "$LAST_L" "$LAST_T"; then
+        log "曲线已变（state ${LAST_L}/${LAST_T} 不在当前 HDD_CURVE），丢弃回差沿用"
+        LAST_L=0; LAST_T=0
+    fi
+
+  命中时 LAST_L/LAST_T 归零，回差分支不再生效，本次即按新曲线重算 cur_state。
+  没命中（曲线没动过）时行为与 1.2.1 完全一致。
+
+【现场是怎么暴露的】
+  251 实机，原曲线 HDD_CURVE='45000:2 50000:3 55000:5'，HDD 常态 43~45 ℃：
+    16:31:31 cur_state 0 → 2（SoC 59444 / HDD 45000）
+    16:38:03 cur_state 2 → 0（SoC 58333 / HDD 43000）
+    16:44:52 cur_state 0 → 2（SoC 55555 / HDD 45000）
+  → 阈值等于盘温常态，形成 6~7 分钟的极限环。
+  改 conf 为 '48000:1 52000:3 56000:5' + HYST=3000 后，风扇反而卡在 2 档常吹：
+  state 里 LAST_T=45000 是老曲线值，释放条件成了 HDD ≤ 42000，而 50% 转速下盘温稳在 43。
+  这就是本条修复的来由。
+
+【现场不改机也能复现的判据】
+  /run/s2-fan-hdd.state 的第二个字段（阈值）与 /etc/s2-fan-hdd.conf 里的曲线 trip 值
+  对不上，且 cur_state 卡住不动 —— 即是本缺陷。
+
+【验证状态】
+  bash -n 三个脚本：引擎 0 / 风扇包 0 / 镜像脚本 0
+  基础包构建自验：payload 回读一致，zip 10 项、manifest 10 项逐条打印通过
+  沙盒（VM，S2MK_ROOT/S2MK_BOOT）：见构建时输出，RC 与逐项 ✔ 见镜像脚本 1.2.2 校验
+  真机：尚未上机（需用户授权 base 1.0.7 --apply）
+
+【配套】
+  镜像脚本 1.2.2 版本闸 = base 1.0.7 / 自愈 2.0.2，其余逻辑与 1.2.1 相同。
+  自愈 2.0.2 无需改动：它按 manifest 重放，引擎字节变了会自动跟到新 sha。
