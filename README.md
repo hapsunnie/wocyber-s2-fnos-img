@@ -147,6 +147,17 @@ tail -5 /var/log/s2-fan-hdd.log
 7ace290c344cb225c0e750e176afc0003e13945f6442dd00d801cae116b696b4  S2硬件管家-2.0.5.fpk   (251011 B)
 ```
 
+**Release 资产用 ASCII 名**（GitHub 上传端点会把中文名截成 `S2.-1.2.1.sh`，所以只能这样），对照：
+
+| 资产 | 仓库文件 |
+|---|---|
+| `S2-mk-1.2.1.sh` | `scripts/S2镜像制作-1.2.1.sh` |
+| `S2-fan-1.2.1.sh` | `scripts/S2风扇温控-1.2.1.sh` |
+| `s2-base-pkg-1.0.6.run` | `pkg/s2-base-pkg-1.0.6.run` |
+| `s2-ref-base-1.0.6.zip` | `pkg/s2-ref-base-1.0.6.zip` |
+| `S2-heal-2.0.2.run` | `pkg/S2自愈-2.0.2.run` |
+| `S2-hwctl-2.0.5.fpk` | `pkg/S2硬件管家-2.0.5.fpk` |
+
 ## 9. 目录
 
 ```
