@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WOCYBER S2 · 本轮改动：目的与成果</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --ink:#1a1d21; --ink2:#4a5158; --ink3:#7a828a;
+    --line:#e3e6ea; --accent:#0f6fb8; --accent-bg:#eaf4fc;
+    --ok:#1a7f47; --ok-bg:#e9f6ee; --warn:#9a5b00; --warn-bg:#fdf3e3; --bad:#b3261e; --bad-bg:#fdeceb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased}
+  header{position:sticky;top:0;z-index:20;background:rgba(247,248,250,.92);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .nav{max-width:960px;margin:0 auto;padding:12px 24px;display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+  .nav .brand{font-weight:700;letter-spacing:.02em}
+  .nav a{color:var(--ink2);text-decoration:none;font-size:13.5px}
+  .nav a:hover{color:var(--accent)}
+  main{max-width:960px;margin:0 auto;padding:32px 24px 72px}
+  h1{font-size:27px;line-height:1.35;margin:6px 0 8px;letter-spacing:-.01em}
+  .sub{color:var(--ink3);font-size:13.5px;margin-bottom:26px}
+  h2{font-size:19px;margin:38px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:15.5px;margin:22px 0 8px;color:var(--ink)}
+  p{margin:10px 0}
+  .lead{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:8px;padding:16px 18px;margin:18px 0 8px}
+  .lead span.k{color:var(--accent);font-weight:600}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:16px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .card .t{font-weight:700;font-size:15px;margin-bottom:6px;display:block}
+  .card .d{color:var(--ink2);font-size:13.5px;display:block}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);
+    border-radius:8px;overflow:hidden;margin:14px 0;font-size:13.5px}
+  th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+  th{background:#f1f3f6;font-weight:600;color:var(--ink2);white-space:nowrap;font-size:12.5px}
+  tr:last-child td{border-bottom:none}
+  td span.mono,.mono{font-family:"JetBrains Mono",Consolas,"Courier New",monospace;font-size:12.5px}
+  ul,ol{margin:10px 0;padding-left:22px}
+  li{margin:6px 0}
+  code{background:#eef1f5;border-radius:4px;padding:1px 5px;
+    font-family:"JetBrains Mono",Consolas,"Courier New",monospace;font-size:12.5px}
+  pre{background:#1f2429;color:#e6eaee;border-radius:8px;padding:14px 16px;overflow-x:auto;
+    font-family:"JetBrains Mono",Consolas,"Courier New",monospace;font-size:12.5px;line-height:1.7}
+  pre .c{color:#8f9aa3}
+  pre .g{color:#7fd18b}
+  pre .r{color:#f28b82}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;margin-right:6px;font-weight:600}
+  .t-ok{background:var(--ok-bg);color:var(--ok)}
+  .t-warn{background:var(--warn-bg);color:var(--warn)}
+  .t-bad{background:var(--bad-bg);color:var(--bad)}
+  .t-info{background:var(--accent-bg);color:var(--accent)}
+  .note{background:var(--warn-bg);border:1px solid #f0d9b0;border-radius:8px;padding:12px 16px;
+    font-size:13.5px;color:#6b4300;margin:14px 0}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;font-size:13.5px;margin:12px 0}
+  .kv span.k{color:var(--ink3)}
+  footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink3);font-size:12.5px}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <span class="brand">WOCYBER S2 · fnOS</span>
+    <a href="#goal">目的</a>
+    <a href="#boot">OTA 可随意推</a>
+    <a href="#items">改动清单</a>
+    <a href="#fan">HDD 温控</a>
+    <a href="#npu">NPU 修复包</a>
+    <a href="#proof">实测</a>
+    <a href="#bound">边界</a>
+  </div>
+</header>
+
+<main>
+  <h1>本轮改动：目的与成果</h1>
+  <div class="sub">WOCYBER / 智小惠 S2（RK3568）· 飞牛 fnOS ARM · 镜像 <span class="mono">wocyber-s2-fnos-img</span> · Release <span class="mono">v1.2.2</span></div>
+
+  <div class="lead">
+    <p style="margin:0">一句话：本轮把「镜像能不能<b>离开自愈也独立跑</b>」「<b>硬盘有没有自己的温控风扇</b>」「<b>OTA 能不能随便推</b>」这三件事一次性做实了。三条都在 S2 真机上跑通：OTA 升级一次通过、硬盘温控稳定往复、NPU 修复包随装随停。</p>
+  </div>
+
+  <h2 id="goal">一、目的：三条诉求，三个结论</h2>
+  <div class="cards">
+    <div class="card">
+      <span class="t">① 镜像可独立使用</span>
+      <span class="d">基础包只做「对齐事实」的十项落点，任一档自愈、硬件管家不在场也能开机、能跑、温度可控；各组件互不依赖，缺谁都不拦启动。</span>
+    </div>
+    <div class="card">
+      <span class="t">② 硬盘有自己的温控风扇</span>
+      <span class="d">HDD 与 SoC 两条独立曲线、各自滞回，温度源分开判定，最高档位取两者较严的一档；管家接管时可让位。</span>
+    </div>
+    <div class="card">
+            <span class="t">③ OTA 可随意推</span>
+      <span class="d">自愈本身就在 OTA 的更新范围内：推完新系统，自愈随之更新并在首次开机重新对齐十项落点，不靠人手补；OTA 覆盖掉的其他自定义件，一次「启用」即可回填。</span>
+    </div>
+  </div>
+
+    <h2 id="boot">二、OTA 可随意推：自愈跟着系统一起走</h2>
+  <p>「可随意推」的落点是<b>自愈本身就在 OTA 的更新范围内</b>：新系统推上来，自愈随之更新，首次开机自己跑一腿，把基础包的十项落点重新对齐到新内核/新文件上。用户不需要记住「升级后要补什么」，推完就是自洽状态。</p>
+  <ul>
+    <li><b>自愈不因 OTA 失效</b>：S2 真机 OTA 后首个 boot 里自愈照常启动并完成对齐，十项全部「已一致，跳过」、收尾「没有任何改动」——说明新系统与镜像的落点本来就一致，自愈只是核对</li>
+    <li><b>落点跨版本稳定</b>：基础包十项判据与落点在本次改动中一字未动，OTA 换代不需要改自愈</li>
+    <li><b>覆盖件靠动作回填</b>：官方 OTA 会整体替换 <code>/usr/trim</code> 等目录，里面的自定义件（如 NPU 包装器）随版本翻新；这类件的恢复入口统一是「启用」，不用重新找脚本</li>
+  </ul>
+
+
+  <h2 id="items">三、改动清单（含版本追溯）</h2>
+  <table>
+    <tr><th>件</th><th>版本</th><th>解决什么</th><th>关键证据 / 指纹</th></tr>
+    <tr>
+      <td><span class="mono">s2-base-pkg</span> 基础包</td>
+      <td><span class="mono">1.0.8</span></td>
+      <td>OTA 升级路径与十项落点对齐，<code>/boot</code> 全程保持可写</td>
+      <td>45,296 B · <span class="mono">fb8bd83b…</span></td>
+    </tr>
+    <tr>
+      <td>自愈 <span class="mono">S2-heal</span></td>
+      <td><span class="mono">2.0.2</span></td>
+      <td>三档自愈，调用基础包对齐；<b>本轮未改代码</b>，只是换成 1.0.8 后行为正确</td>
+      <td>13,455 B</td>
+    </tr>
+    <tr>
+      <td>风扇温控 <span class="mono">S2-fan</span></td>
+      <td><span class="mono">1.2.2</span></td>
+      <td>SoC + HDD 双曲线、双滞回、<code>owner</code> 让位机制</td>
+      <td>31,320 B</td>
+    </tr>
+    <tr>
+      <td>硬件管家 <span class="mono">S2-hwctl</span></td>
+      <td><span class="mono">2.0.5</span></td>
+      <td>图形界面接管风扇（<code>owner=hwctl</code>）；本轮只改向导文案，去掉具体版本号</td>
+      <td>251,083 B · app.tgz <span class="mono">46152b32…</span></td>
+    </tr>
+    <tr>
+      <td>NPU 修复 <span class="mono">S2-npu-fix</span></td>
+      <td><span class="mono">1.1.0</span></td>
+      <td>有状态、可反复启用 / 停用 / 卸载，带检测屏</td>
+      <td>142,363 B · <span class="mono">25254895…</span></td>
+    </tr>
+    <tr>
+      <td>镜像制作脚本</td>
+      <td><span class="mono">1.2.3</span></td>
+      <td>跟进基础包 1.0.8 的 <code>WANT_BASE_VER</code></td>
+      <td>27,755 B · <span class="mono">d2f2f063…</span></td>
+    </tr>
+  </table>
+  <p>旧版（基础包 1.0.7 四件、制作脚本 1.2.2）已归档到仓库 <span class="mono">Previous_Versions/</span>，<span class="mono">SHA256SUMS.txt</span> 61 条逐条校验 0 异常。</p>
+
+  <h2 id="fan">四、HDD 温控风扇：两条曲线，互不干扰</h2>
+  <p>原来只有 SoC 一条曲线，硬盘腔体的热量管不到；本轮把温度源拆成两个，各自一套档位与滞回，最终取较严那一档：</p>
+  <pre><span class="mono">HDD_CURVE='48000:1 52000:3 56000:5'
+HDD_HYST=3000</span></pre>
+  <ul>
+    <li>SoC 与 HDD 各判各的：任一超阈就升档，全部回落到滞回以下才降档，避免在两档之间抖动</li>
+    <li>滞回 3 ℃（<code>HDD_HYST=3000</code>，单位 0.001 ℃），实测在 43000 / 45000 之间稳定往复，不来回跳</li>
+    <li><code>/run/s2-fan-hdd.owner</code> 标明谁在值班：<code>self</code> = 引擎独占，<code>hwctl</code> = 管家接管；管家在场时引擎让位，不抢温控</li>
+    <li>曲线可外置到 <code>/etc/s2-fan-hdd.conf</code>，文件不在就用内建默认曲线——所以镜像是<b>零配置可跑</b>的</li>
+  </ul>
+  <p>不依赖自愈：风扇引擎自己是个 5 秒一拍的 timer，独立于任何档位的自愈，基础包缺失也照跑。</p>
+
+  <h2 id="npu">五、NPU 修复包：从「一次性安装」到「三按钮有状态」</h2>
+  <p>飞牛 ARM 在 RK3568 上的 <span class="mono">rk356x-npu</span> 驱动目前对 <code>core_mask</code> 的处理与 RKNPU lite 不匹配（相册人脸识别会回退 ONNX），官方版本到位前可在用户态兜一层。本包做成应用中心里能装、能停、能卸、能自检；<b>不进镜像</b>——属官方驱动侧问题、与内核强耦合、非刚需。</p>
+
+    <h3>5.1 包形态：应用中心可直接安装</h3>
+  <p>产物是标准 gzip 容器（头字节 <span class="mono">1F 8B 08 00</span>），应用中心「手动安装」选中即走完整校验并安装，无需 SSH、无需命令行。内层结构由 21 个成员加 <span class="mono">app.tgz</span> 组成，安装落点、回调脚本与卸载钩子都在包内自洽。</p>
+  <p>安装前置四项闸口：机型 <span class="mono">rk3568</span> / <span class="mono">ai_manager</span> 在位 / RKNN 模型齐全 / 检索到 <code>core_mask</code> 证据——不满足就拒绝安装并给出原因，不会在系统上留下半装状态。</p>
+<h3>5.2 三个按钮的语义</h3>
+  <p>应用中心的按钮只有「启用 / 停用 / 卸载 / 更新」，所以包里不再另造「修复」这种界面上找不到的名词，全部对齐原生按钮：</p>
+  <table>
+    <tr><th>按钮</th><th>语义</th></tr>
+    <tr><td><b>启用</b></td><td>先检测，再装/刷新三处包装器并激活（重启 <span class="mono">ai_manager</span>），幂等。系统升级换过内核后也点这一下</td></tr>
+    <tr><td><b>停用</b></td><td>回退成系统原始状态（三处还原为官方原版，<span class="mono">*.real</span> 保留），应用还在；再启用会重新检测、重装并激活</td></tr>
+    <tr><td><b>卸载</b></td><td>停用 + 清掉状态留痕</td></tr>
+  </table>
+  <p>状态不再是「装了就算运行」，而是<b>按三处是否都是本版包装器</b>判定——原来靠固定返回值，OTA 把 <code>/usr/trim</code> 整体换新（包装器与 <code>*.real</code> 一起消失）后卡片仍显示 running，等于说了假话。现在被覆盖就显示未运行。</p>
+  <p>检测屏 <code>status</code> 只读输出：机型与 compatible、当前内核 vs 打补丁时内核（不一致即提示已被 OTA 覆盖）、三处现状（原生 / 本版包装器 / 旧版包装器 / 异常 / 缺失）、<span class="mono">*.real</span> 是否在位、<code>core_mask</code> 证据数、<span class="mono">ai_manager</span> 与 rknn 模型、NPU 负载。安装闸口四项：机型 <span class="mono">rk3568</span> / ai_manager 在位 / RKNN 模型齐全 / <b>检索到 <code>core_mask</code> 证据才放行</b>——官方真修好之后会拒绝安装，包自己不会赖在系统上。</p>
+
+  <h2 id="proof">六、实测：S2 真机</h2>
+    <h3>6.1 OTA 升级（一次通过）</h3>
+  <div class="kv">
+    <span class="k">升级结果</span><span>一次通过，内核已升到 <span class="mono">6.18.18.c1276-trim</span>（dpkg <code>ii</code>）</span>
+    <span class="k">/boot</span><span>保持可写，升级过程无只读报错</span>
+    <span class="k">自愈随后空跑</span><span>十项全部「已一致，跳过」，收尾「没有任何改动」</span>
+    <span class="k">风扇</span><span><code>owner=hwctl</code>、<code>cur_state=1</code>，管家接管正常</span>
+  </div>
+
+  <h3>6.2 NPU 修复包 1.1.0：启用 → 停用</h3>
+  <table>
+    <tr><th>项</th><th>启用后（23:36）</th><th>停用后（23:47）</th></tr>
+    <tr><td>应用卡片</td><td><span class="tag t-ok">running</span></td><td><span class="tag t-warn">stopped</span></td></tr>
+    <tr><td>face_det.bin</td><td>1,436 B 包装器</td><td>982,928 B 原生</td></tr>
+    <tr><td>txt2vec.bin</td><td>386 B 包装器</td><td>1,003,424 B 原生</td></tr>
+    <tr><td>img2vec.bin</td><td>386 B 包装器</td><td>962,448 B 原生</td></tr>
+    <tr><td>*.real</td><td>在位（982,928 / 1,003,424 / 962,448）</td><td>已收回，无残留野文件</td></tr>
+    <tr><td>core_mask 证据</td><td>7 处 → 现网版本仍存在</td><td>—</td></tr>
+    <tr><td>NPU 负载</td><td>41%（已走 RKNPU）</td><td>—</td></tr>
+  </table>
+  <p>结论：启用是幂等的、停用是真回原生，两侧都没有留下多余文件。</p>
+
+  <h2 id="bound">七、边界与遗留</h2>
+  <ul>
+    <li><b>自愈只动 eMMC 的 <code>/</code> 与 <code>/boot</code></b>，<code>/vol1</code> 等数据盘一律不碰；旧补丁落点受自愈保护，不做删除。</li>
+    <li><b>NPU 修复不进镜像</b>：等官方 <span class="mono">rk356x-npu</span> 行为对齐，闸口会自己拒绝安装，届时这个包自然退役。</li>
+    <li><b>硬件管家不进镜像</b>，需要的人自己装；镜像本身风扇可跑、无图形依赖。</li>
+    <li>OTA 会把 <code>/usr/trim</code> 下所有自定义件换新，这是官方升级的正常行为；应对方式是<b>OTA 后点一次「启用」</b>。</li>
+    <li>旧源工程 <span class="mono">wocyber-s2-1.4.27</span> 已停更，正式以仓库内 <span class="mono">pkg/</span> 产物为准。</li>
+  </ul>
+
+  <h2>八、东西在哪</h2>
+  <ul>
+    <li>仓库：<a href="https://github.com/hapsunnie/wocyber-s2-fnos-img" target="_blank" rel="noopener">github.com/hapsunnie/wocyber-s2-fnos-img</a></li>
+    <li>下载：<a href="https://github.com/hapsunnie/wocyber-s2-fnos-img/tree/main/pkg" target="_blank" rel="noopener">pkg/</a>（Release <span class="mono">v1.2.2</span> 同步 11 个资产 + <span class="mono">SHA256SUMS.txt</span>）</li>
+    <li>校验文档：<span class="mono">docs/</span> 下基础包、NPU 修复各自的校验说明</li>
+  </ul>
+
+  <footer>
+    WOCYBER S2 · fnOS ARM 定制镜像 · 署名 hapsunnie · 本文档对应 Release v1.2.2 与提交 3179439
+  </footer>
+</main>
+</body>
+</html>
