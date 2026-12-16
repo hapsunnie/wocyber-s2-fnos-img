@@ -1,5 +1,5 @@
 #!/bin/bash
-# 安装后：以 root 调内嵌补丁脚本 install，并把日志与状态留痕。
+# 安装后：以 root 调内嵌补丁脚本 enable（=开启），日志与状态都留痕。
 # 口径：本应用只是「薄壳」，补丁逻辑一行不重写，全部走 app/scripts/fnos_s2_npu_fix.sh。
 set -u
 APP_NAME="${TRIM_APPNAME:-s2npufix}"
@@ -23,39 +23,21 @@ if [ -z "$SRC" ] || [ ! -f "$SRC/fnos_s2_npu_fix.sh" ]; then
     exit 1
 fi
 
-# 系统侧留一份：卸载 / 事后手动回滚都不依赖应用目录（应用目录可能随存储卷一起没）
+# 系统侧留一份：卸载 / 事后手动修复都不依赖应用目录（应用目录可能随存储卷一起没）
 install -m 0755 "$SRC/fnos_s2_npu_fix.sh" "$STATE_DIR/fnos_s2_npu_fix.sh" \
     && echo "==> 补丁脚本已落到 $STATE_DIR/fnos_s2_npu_fix.sh" >> "$LOG" 2>/dev/null
 
-bash "$STATE_DIR/fnos_s2_npu_fix.sh" install >> "$LOG" 2>&1
+bash "$STATE_DIR/fnos_s2_npu_fix.sh" enable >> "$LOG" 2>&1
 RC=$?
 
 # 补丁自己的日志在 /tmp，随重启会丢；拷一份进应用 var 与 /var/log
 cp -f /tmp/fnos_s2_npu_fix.log "$VAR_DIR/logs/fnos_s2_npu_fix.$(date '+%Y%m%d-%H%M%S').log" 2>/dev/null
 cp -f /tmp/fnos_s2_npu_fix.log /var/log/s2-npu-fix-run.log 2>/dev/null
 
-# 状态留痕：给"到底装没装、装的时候是什么内核"留个底
-{
-    echo "app=${APP_NAME}"
-    echo "version=1.0.0"
-    echo "installed_at=$(date '+%F %T')"
-    echo "kernel=$(uname -r)"
-    echo "rc=${RC}"
-    for b in /usr/trim/lib/ai_manager/com.trim.face_det/cp311/face_det.bin \
-             /usr/trim/lib/ai_manager/com.trim.txt2vec/cp311/txt2vec.bin \
-             /usr/trim/lib/ai_manager/com.trim.img2vec/cp311/img2vec.bin; do
-        if [ -f "$b" ]; then
-            if head -c 4 "$b" 2>/dev/null | grep -qa ELF; then st=elf; else st=wrapper; fi
-            echo "$(basename "$(dirname "$(dirname "$b")")")/$(basename "$b")=${st},$(stat -c%s "$b" 2>/dev/null)"
-        else
-            echo "$(basename "$(dirname "$(dirname "$b")")")/$(basename "$b")=missing"
-        fi
-    done
-} > "$STATE_DIR/state" 2>/dev/null
-
 if [ "$RC" = "0" ]; then
-    echo "安装完成：三处包装器已就位，ai_manager 已重启。日志：$LOG" > "$LOG_OUT"
+    echo "开启完成：三处包装器已就位（原程序备份 *.real），ai_manager 已重启。日志：$LOG" > "$LOG_OUT"
+    echo "==> 后续：应用中心「停止」= 还原官方原版；「开启」/重装 = 重新打上；换内核（OTA）后点「开启」或重装即自动修复。" >> "$LOG" 2>/dev/null
 else
-    echo "补丁执行返回 $RC，请查看 $LOG 与 /var/log/s2-npu-fix-run.log" | tee -a "$LOG" > "$LOG_OUT"
+    echo "开启返回 $RC，请查看 $LOG 与 /var/log/s2-npu-fix-run.log" | tee -a "$LOG" > "$LOG_OUT"
 fi
 exit "$RC"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# 卸载后：调内嵌补丁脚本 rollback，把三处程序还原成官方原版（.real），并清掉状态。
+# 卸载后：走 uninstall —— 把三处还原成官方原版（.real）并清掉状态留痕。
 # 只还原本补丁替换过的那三个程序，别的一概不碰。
 set -u
 APP_NAME="${TRIM_APPNAME:-s2npufix}"
@@ -20,14 +20,14 @@ if [ ! -f "$SH" ]; then
 fi
 
 if [ -f "$SH" ]; then
-    bash "$SH" rollback >> "$LOG" 2>&1
+    bash "$SH" uninstall >> "$LOG" 2>&1
     RC=$?
 else
-    echo "!! 未找到补丁脚本，无法执行 rollback（请手动确认三处 .real 是否还在）" | tee -a "$LOG" > "$LOG_OUT"
+    echo "!! 未找到补丁脚本，无法执行还原（请手动确认三处 .real 是否还在）" | tee -a "$LOG" > "$LOG_OUT"
     RC=1
 fi
 
-# 兜底自检：还原后三处应当都是 ELF；仍有包装器就明说，别静默留下半包状态
+# 兜底自检：还原后三处应当都是 ELF；仍是包装器的明说，别静默留下半包状态
 LEFT=0
 for b in /usr/trim/lib/ai_manager/com.trim.face_det/cp311/face_det.bin \
          /usr/trim/lib/ai_manager/com.trim.txt2vec/cp311/txt2vec.bin \
@@ -48,5 +48,5 @@ if [ "$RC" = "0" ] && [ "$LEFT" = "0" ]; then
     echo "已还原为官方原版，ai_manager 已重启。日志：$LOG" > "$LOG_OUT"
     exit 0
 fi
-echo "回滚返回 $RC，仍有 $LEFT 处未还原，请查看 $LOG" | tee -a "$LOG" > "$LOG_OUT"
+echo "还原返回 $RC，仍有 $LEFT 处未还原，请查看 $LOG" | tee -a "$LOG" > "$LOG_OUT"
 exit 1

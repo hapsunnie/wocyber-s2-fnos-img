@@ -140,7 +140,7 @@ tail -5 /var/log/s2-fan-hdd.log
 | 风扇引擎 | 1.2.2（13,187 B） | 1.2.1 | state 与当前曲线不自洽 → 丢弃回差沿用，改 conf 立即生效 |
 | 自愈 | 2.0.2 | 2.0.1 | B 档 |
 | 硬件管家 | 2.0.5 | 2.0.4 | native 交回内嵌引擎，卡片 1.2.4 |
-| S2 NPU 修复 | 1.0.0（可选 fpk） | — | 新增。绕官方 rk356x NPU bug，**不进镜像、不装也能用** |
+| S2 NPU 修复 | 1.1.0（可选 fpk） | 1.0.0 | 四动作（开启/修复/停止/卸载）+ 检测屏；OTA 换内核后能自己发现被覆盖。绕官方 rk356x NPU bug，**不进镜像** |
 
 ## 8. 指纹
 
@@ -150,7 +150,7 @@ tail -5 /var/log/s2-fan-hdd.log
 442b97a1c2ad7594b0f23c03d211cc4dd27865267f43860391e48967f8c5a510  s2-fan-hdd.sh        (13187 B)
 fb8bd83b94c01edfe7963955012da4197f0306811c3ddc2861514b799ce8c9da  s2-base-pkg-1.0.8.run (45296 B)
 d4d7796d9756118e5892c0ad4abf41ad178cb257a928985c073732512cb7495a  S2硬件管家-2.0.5.fpk   (251083 B)
-2e918c154cd3988ba0ad9716ca3771311468651fe705e3bc1d01f8b354ded9bb  pkg/S2-npu-fix-1.0.0.fpk  (138930 B)
+81c9800c5840fe6e37e022f2e6795536d5ef7a746820830e4f54d8860d54f5d1  pkg/S2-npu-fix-1.1.0.fpk  (142518 B)
 ```
 
 **Release 资产用 ASCII 名**（GitHub 上传端点会把中文名截成 `S2.-1.2.1.sh`，所以只能这样），对照：
@@ -171,7 +171,7 @@ fnOS ARM 在 RK3568 上 NPU 不工作（监控面板 NPU 恒 0%、相册人脸�
 这是增值功能（不是刚需），所以**不嵌镜像**，做成独立 fpk 让需要的人在应用中心装：
 
 ```
-pkg/S2-npu-fix-1.0.0.fpk
+pkg/S2-npu-fix-1.1.0.fpk
 ```
 
 - **改动范围**：只替换 `/usr/trim/lib/ai_manager` 下三个同名包装器（face_det 把 ONNX 启动命令改写成 RKNN；txt2vec / img2vec 剥 core_mask），原程序备份 `*.real`。不碰内核、DTB、`/boot`、不装驱动、不改任何 unit。
@@ -183,10 +183,10 @@ pkg/S2-npu-fix-1.0.0.fpk
 源码与打包（payload 与 fpk 共用同一份脚本，单一真源）：
 
 ```
-npu-fix-src/app/scripts/fnos_s2_npu_fix.sh   补丁本体（幂等，install / rollback）
+npu-fix-src/app/scripts/fnos_s2_npu_fix.sh   补丁本体（status / enable / repair / stop / uninstall）
 npu-fix-src/app/scripts/precheck.sh          安装闸口
 npu-fix-src/{cmd,wizard,config}              fpk 外壳（薄壳，不含补丁逻辑）
-scripts/S2-NPU修复-打包-1.0.0.py              可复现打包：python 脚本 --ver 1.0.0
+scripts/S2-NPU修复-打包.py                    可复现打包：python 脚本 --ver 1.1.0
 ```
 
 ## 10. 目录

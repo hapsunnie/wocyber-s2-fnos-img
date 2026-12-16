@@ -25,7 +25,7 @@ install-local -d（直接喂解好的目录）不受影响，所以自测没暴�
 
 可复现：所有成员 mtime 固定、uid/gid=0、内外两层 gzip 头 mtime=0（且不写文件名），
 同样输入必得同样 sha256。
-用法：python 脚本 [--ver 1.0.0] [--out pkg/S2-npu-fix-1.0.0.fpk]
+用法：python 脚本 [--ver 1.1.0] [--out pkg/S2-npu-fix-1.1.0.fpk]
 """
 import argparse
 import gzip
@@ -43,7 +43,7 @@ FIXED_MTIME = 1735689600  # 2025-01-01 00:00:00 UTC，固定值保证可复现
 
 # 期望指纹（防呆：源文件被误改时直接报错，别打出一个不知道内容的包）
 EXPECT = {
-    "app/scripts/fnos_s2_npu_fix.sh": "fac3b1f8cb4d83328141dec62ed351ddafcf0a9cc6832b0f596910008df9b948",
+    "app/scripts/fnos_s2_npu_fix.sh": "4be824c75e27f65f8ffe290f6b95009d979e40ded50df4fd61ffaffba0e0a9c3",
     "app/scripts/precheck.sh": "bc1effdad33b59abf9ee33e07188d533a3c33bec9f1f1f34eba718261ff0c7a1",
 }
 
@@ -151,7 +151,7 @@ def gen_install_init(out_path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ver", default="1.0.0")
+    ap.add_argument("--ver", default="1.1.0")
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
 

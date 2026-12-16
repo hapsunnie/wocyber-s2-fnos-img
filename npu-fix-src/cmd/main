@@ -1,8 +1,50 @@
 #!/bin/bash
-# 本应用没有常驻服务：它只在安装 / 卸载两个回调里动作一次。
-# 保留 main 只为让应用中心的状态判定有明确答复（否则会一直显示「未启动」）。
-case "$1" in
-    start|stop) exit 0 ;;
-    status)     exit 0 ;;
-    *)          exit 1 ;;
+# 应用中心生命周期映射（本应用无常驻服务，动作都落到补丁脚本上）：
+#   start  = 开启：装/刷新三处包装器（幂等）          -> exit 0
+#   stop   = 停止：把三处还原成官方原版，保留 .real    -> exit 0（应用中心显示已停止）
+#   status = 检测：三处都是本版包装器才算「运行中」，否则非 0
+#   restart= 按开启处理
+set -u
+APP_NAME="${TRIM_APPNAME:-s2npufix}"
+DEST="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
+STATE_DIR=/var/lib/s2npufix
+LOG=/var/log/s2-npu-fix.log
+
+find_sh() {
+    for p in "$STATE_DIR/fnos_s2_npu_fix.sh" \
+             "${DEST}/scripts/fnos_s2_npu_fix.sh" \
+             "/var/apps/${APP_NAME}/scripts/fnos_s2_npu_fix.sh" \
+             "/var/apps/${APP_NAME}/target/scripts/fnos_s2_npu_fix.sh"; do
+        [ -f "$p" ] && { echo "$p"; return 0; }
+    done
+    return 1
+}
+
+SH="$(find_sh || true)"
+
+case "${1:-}" in
+    start|restart)
+        [ -n "$SH" ] || { echo "未找到补丁脚本，无法开启" >&2; exit 1; }
+        bash "$SH" enable >> "$LOG" 2>&1
+        exit $?
+        ;;
+    stop)
+        [ -n "$SH" ] || exit 0
+        bash "$SH" stop >> "$LOG" 2>&1
+        exit 0
+        ;;
+    status)
+        [ -n "$SH" ] || exit 1
+        bash "$SH" status >> "$LOG" 2>&1
+        n=0
+        for b in face_det/cp311/face_det.bin txt2vec/cp311/txt2vec.bin img2vec/cp311/img2vec.bin; do
+            f="/usr/trim/lib/ai_manager/com.trim.$b"
+            [ -f "$f" ] || continue
+            head -c 4 "$f" 2>/dev/null | grep -qa ELF || n=$((n + 1))
+        done
+        [ "$n" = 3 ] && exit 0 || exit 1
+        ;;
+    *)
+        exit 1
+        ;;
 esac

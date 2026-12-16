@@ -30,15 +30,49 @@
         ]
     },
     {
+        "stepTitle": "装好之后：开启 / 修复 / 停止 / 卸载",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "<b>开启</b>：在应用中心点「启动」。装/刷新三处包装器，幂等——重复点、重复装都不会出问题。"
+            },
+            {
+                "type": "tips",
+                "helpText": "<b>修复</b>：系统升级（OTA）换内核时，飞牛会把 /usr/trim 整体换成新版，三处包装器会一起消失，但应用中心可能仍显示「运行中」。这时点一次「开启」或重装本包即可重打（先检测、后落地，末尾逐处复核）。"
+            },
+            {
+                "type": "tips",
+                "helpText": "<b>停止</b>：把三处还原成官方原版，<code>*.real</code> 备份保留，应用还在，随时能再开启。适合想临时交回官方实现做对比的情况。"
+            },
+            {
+                "type": "tips",
+                "helpText": "<b>卸载</b>：还原成官方原版并清掉状态留痕，不留残留。官方修好后请走这条。"
+            }
+        ]
+    },
+    {
+        "stepTitle": "怎么确认现在是什么状态",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "执行 <code>sudo bash /var/lib/s2npufix/fnos_s2_npu_fix.sh status</code>，只读、不改任何东西。它会输出：机型与当前内核、<b>打补丁时的内核</b>（两者不一致＝很可能已被 OTA 覆盖）、三处现状（原生 / 本版包装器 / 旧版包装器 / 异常 / 缺失）、<code>*.real</code> 备份是否在位、<code>core_mask</code> 证据数、ai_manager 与 rknn 模型状态、NPU 负载。"
+            },
+            {
+                "type": "tips",
+                "helpText": "三处全是「本版包装器」才叫已修复；出现「原生 ELF（未修复）」或「缺失」就是被覆盖了，点「开启」重打。若 <code>core_mask</code> 证据为 0，说明官方已经修好，可以「停止」或卸载了。"
+            }
+        ]
+    },
+    {
         "stepTitle": "更多资料",
         "items": [
             {
                 "type": "tips",
-                "helpText": "项目仓库：https://github.com/hapsunnie/wocyber-s2-fnos-img —— 安装日志 /var/log/s2-npu-fix.log，补丁原始日志 /var/log/s2-npu-fix-run.log。"
+                "helpText": "项目仓库：https://github.com/hapsunnie/wocyber-s2-fnos-img —— 应用日志 /var/log/s2-npu-fix.log，补丁运行日志 /var/log/s2-npu-fix-run.log，状态留痕 /var/lib/s2npufix/state。"
             },
             {
                 "type": "tips",
-                "helpText": "卸载即回滚：应用中心点卸载会把三个程序还原成官方原版并重启 ai_manager，不留残留。官方修复后请及时卸载本补丁。"
+                "helpText": "停止 ≠ 卸载：停止只把三个程序还原回官方、应用留着；卸载会连状态留痕一起清掉。两者都不碰内核、DTB、/boot 与任何服务单元。"
             }
         ]
     }

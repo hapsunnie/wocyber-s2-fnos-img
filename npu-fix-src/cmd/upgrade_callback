@@ -1,5 +1,6 @@
 #!/bin/bash
-# 升级后：与安装同一个口径 —— 重新跑一遍补丁（幂等），把包装器刷成随包版本。
+# 升级后：走 repair —— 同 enable 的落地动作，但会先重新检测
+# （典型场景：OTA 换了内核、/usr/trim 被整体覆盖，三处包装器全丢）。
 set -u
 APP_NAME="${TRIM_APPNAME:-s2npufix}"
 DEST="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
@@ -11,10 +12,11 @@ for d in "${DEST}/scripts" "${DEST}/target/scripts" \
          "/var/apps/${APP_NAME}/scripts" "/var/apps/${APP_NAME}/target/scripts"; do
     [ -d "$d" ] && { SRC="$d"; break; }
 done
+mkdir -p "$STATE_DIR" 2>/dev/null
 [ -n "$SRC" ] && [ -f "$SRC/fnos_s2_npu_fix.sh" ] \
     && install -m 0755 "$SRC/fnos_s2_npu_fix.sh" "$STATE_DIR/fnos_s2_npu_fix.sh" 2>/dev/null
 if [ -x "$STATE_DIR/fnos_s2_npu_fix.sh" ]; then
-    bash "$STATE_DIR/fnos_s2_npu_fix.sh" install >> "$LOG" 2>&1
+    bash "$STATE_DIR/fnos_s2_npu_fix.sh" repair >> "$LOG" 2>&1
     exit $?
 fi
 echo "!! 升级时未找到补丁脚本" >> "$LOG" 2>/dev/null
