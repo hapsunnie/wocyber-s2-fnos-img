@@ -1,0 +1,149 @@
+# wocyber-s2-fnos-img
+
+智小惠 S2（RK3568）的 **fnOS 镜像制作体系**：把一个官方底图，嵌成"刷完机就带 DTB 温控、风扇 SoC+HDD 双路温控、RTC、SATA 热插拔"的成品镜像。
+
+不做声光美化，不预置应用 —— **只实现刚需**。
+
+- 作者：hapsunnie
+- 适用机型：WOCYBER / 智小惠 S2（RK3568）
+- 当前镜像脚本：**1.2.1**　配套基础包：**1.0.6**　配套自愈：**2.0.2（B 档）**
+- 管家可选件：**S2 硬件管家 2.0.5**（装了就在内嵌温控之上做自定义，不装也能正常用）
+
+---
+
+## 1. 三层结构
+
+| 层 | 装在哪 | 谁在管 | 没有它会怎样 |
+|---|---|---|---|
+| **基础包** `s2-base-pkg-1.0.6` | eMMC `/` 与 `/boot`，**写进镜像** | 自愈（可选） | 没 DTB 温控、没 HDD 温控、RTC 归零、SATA 不热插拔 |
+| **自愈** `S2自愈-2.0.2` | eMMC，独立 `.run` | systemd timer | 基础包文件被 OTA 覆盖后不会自动修回 |
+| **硬件管家** `s2hwctl` | `/vol1/@appcenter/` | 应用中心 | 没有 Web UI、没有 LED/beep、没有曲线自定义 |
+
+镜像里只有第一层。**自愈和管家都是"刷完机、建好存储空间之后再装"** —— 镜像里预置管家行不通，因为首启还没有存储空间，应用中心装不了任何应用。
+
+## 2. 基础包 1.0.6 装了什么（10 项，一个不多）
+
+| 落点 | 文件 | 作用 |
+|---|---|---|
+| `/boot/dtb/rockchip/` | `rk3568-wocyber-s2-r2.dtb` | 温控 70/75/85/临界95、hw-tshut 105、风扇 0-2/3-5 档、HDMI 自检输出保持 |
+| `/boot/` | `board.json` | 板型标识 |
+| `/boot/armbianEnv.txt`（setkey） | `fdtfile=rockchip/rk3568-wocyber-s2-r2.dtb` | 绑定 DTB |
+| `/etc/modules-load.d/` | `s2-rtc-first.conf` | RTC 先加载，开机时间不跳 |
+| `/etc/systemd/system/` | `scsi-rescan.service` | SATA 热插拔重扫 |
+| `/usr/local/sbin/` | `s2-fan-hdd.sh` | **温控引擎**（SoC+HDD 双路，5 s 一拍） |
+| `/etc/systemd/system/` | `s2-fan-hdd.service` | 引擎 oneshot |
+| `/etc/systemd/system/` | `s2-fan-hdd.timer` | 5 s 周期 |
+| enable | `scsi-rescan` → multi-user | |
+| enable | `s2-fan-hdd.timer` → timers | |
+
+**故意不装**：`/etc/s2-fan-hdd.conf` 不进包（运行时才生成，镜像脚本会反向断言"镜像里出现这个文件就算失败"）、任何 LED/beep 服务、任何美化脚本。
+
+## 3. 温控引擎 1.2.1 行为
+
+**两路曲线**，取较大档位：
+
+- SoC（`cpu-thermal`）：70 / 75 / 85 ℃ → 档 1 / 2 / 3（临界 95、硬件 105 保护）
+- HDD（内置 SATA 盘 `drivetemp` hwmon）：45 / 50 / 55 ℃ → 档 1 / 2 / 3
+- 扇档 → `cooling_deviceN/cur_state`，0-2 / 3-5 两个转速区间由 DTB 定义
+
+**"防破坏休眠"**：读盘温只在盘已唤醒时读，且不触发唤醒；盘在休眠就跳过该盘（快照里记"休眠未读"），绝不为测温把盘叫醒。
+
+**排除项**：SSD 不测温（`drivetemp` 是机械盘专有）、只认内置 SATA 口上的盘，扩展柜/USB 盘不参与。
+
+**单写者**：引擎启动即把自己绑定的那个 thermal zone 置 `governor=disabled`（`GOV_HOLD=1`），把 `cur_state` 收归独占，避免和内核 step_wise 每拍互抢造成转速抖动。
+
+## 4. 与硬件管家的关系（2.0.5 起）
+
+| 管家里选"温控来源" | 实际在跑 | 说明 |
+|---|---|---|
+| **系统默认** | **内嵌引擎**（SoC+HDD 两路） | 管家不再把 `mode` 写回 `enabled`，直接交回引擎；`fan-status` 显示 `source=engine`、`native_ok=2` |
+| 曲线方案 | 管家 | 引擎让位，`source=curve`，`owner=hwctl` |
+| 停用/卸载 | 内嵌引擎 | 管家释放时不打开 governor，仍由引擎独占 |
+
+2.0.4 及以前，"系统默认"会把 `mode` 写回 `enabled` → 内核 step_wise 与引擎每 4-5 s 互踩，`cur_state` 出现 1→0→2→0 抖动。2.0.5 修的就是这一处。
+
+**硬盘温度显示与"温控来源"无关**：管家的 HDD 温度由守护自己读 `drivetemp` 的 `temp1_input`，选"系统默认"照样显示（休眠盘标"休眠未读"）。
+
+## 5. 做镜像
+
+```bash
+# 1) 准备官方底图（刷机后可跑的 fnOS arm 镜像）
+#    默认名 fnos_Mainland-PE_arm_1.2.0701_S2_2882.img
+
+# 2) 跑脚本（需 root，会挂载镜像分区写入 eMMC 根与 /boot）
+sudo ./S2镜像制作-1.2.1.sh /path/to/base.img
+
+# 常用参数
+--out  <file>     指定输出镜像名（默认 fnos_S2_base106_healB202.img）
+--fan  <file>     覆盖风扇引擎文件（默认用基础包自带的 1.2.1，一般不需要）
+--allow-ver       跳过包版本闸（默认死认 base 1.0.6 / 自愈 2.0.2）
+```
+
+脚本会做：
+
+1. 包体逐字节校验（base 1.0.6、自愈 2.0.2 的 sha256 与大小）
+2. 挂载镜像的 `/` 与 `/boot`，按 `map_dst` 表落 10 项
+3. 写 base 运行态、enable 两个 unit
+4. **无条件复核**风扇三件（`s2-fan-hdd.sh` + service + timer + `timers.target.wants` 软链 + `bash -n` 语法）
+5. **反向断言**：镜像里若出现 `/etc/s2-fan-hdd.conf` → 判失败
+6. 打身份戳，输出成品 img
+
+失败即删产物，不留半成品。
+
+## 6. 刷完机之后
+
+```bash
+# 看基础包状态（只读，0 = 全对）
+sudo ./s2-base-pkg-1.0.6.run --status
+
+# 修复 / 重装（非交互）
+sudo ./s2-base-pkg-1.0.6.run --apply
+
+# 装自愈（之后 OTA 覆盖会被自动挂回）
+sudo ./S2自愈-2.0.2.run          # 无参安装
+sudo /usr/local/sbin/s2-heal.sh --status    # 10 项一致性
+sudo /usr/local/sbin/s2-heal.sh             # 无参 = 调 base --apply
+
+# 看风扇在不在跑
+cat /run/s2-fan-hdd.owner
+grep -E '^(mode|source|native_ok|duty_pct|cpu_temp|hdd_max_temp)=' /var/lib/s2hwctl/fan-status 2>/dev/null
+tail -5 /var/log/s2-fan-hdd.log
+```
+
+自愈只允许动 **eMMC 的 `/` 与 `/boot`**。`/vol1`（用户数据盘）与 eMMC 之外的任何盘，一律不碰。
+
+## 7. 版本矩阵
+
+| 组件 | 当前 | 上一版 | 关键差异 |
+|---|---|---|---|
+| 镜像脚本 | 1.2.1 | 1.2.0 | 风扇落点从"可选"改无条件复核 + conf 反向断言 |
+| 基础包 | 1.0.6 | 1.0.5 | 引擎 1.2.0 → 1.2.1（加 governor 互斥），manifest 十项不变 |
+| 风扇引擎 | 1.2.1（12,003 B） | 1.2.0 | 新增 `GOV_HOLD`，精准只 hold 绑了本风扇的 zone |
+| 自愈 | 2.0.2 | 2.0.1 | B 档 |
+| 硬件管家 | 2.0.5 | 2.0.4 | native 交回内嵌引擎，卡片 1.2.4 |
+
+## 8. 指纹
+
+完整清单见 [`SHA256SUMS.txt`](SHA256SUMS.txt)。三件核心：
+
+```
+2cce9cd4890c96a837e1d788873fe9cf0646cb790360774b9827cb88045ca998  s2-fan-hdd.sh        (12003 B)
+642d8eb723f5f3e7e5004165fc7981e3e42738ddd8ebdf1b289632827b578b86  s2-base-pkg-1.0.6.run (44682 B)
+7ace290c344cb225c0e750e176afc0003e13945f6442dd00d801cae116b696b4  S2硬件管家-2.0.5.fpk   (251011 B)
+```
+
+## 9. 目录
+
+```
+scripts/           当前版镜像脚本 + 风扇温控脚本
+pkg/               基础包、自愈、管家成品（可直接下载）
+base-src/          基础包源码与素材（build_base_pkg.py + src/files）
+docs/              校验/改动记录
+Previous_Versions/ 历史版本归档
+```
+
+## 10. 许可
+
+MIT，见 [LICENSE](LICENSE)。
+
+刷机有风险：动 `/boot` 与 eMMC 根分区，操作前先把原镜像备份好。作者不对变砖负责。

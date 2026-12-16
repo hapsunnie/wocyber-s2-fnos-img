@@ -1,0 +1,11 @@
+[Unit]
+Description=S2 fan control sampler (5 s)
+
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=5
+AccuracySec=1s
+Unit=s2-fan-hdd.service
+
+[Install]
+WantedBy=timers.target

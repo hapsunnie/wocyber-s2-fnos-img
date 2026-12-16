@@ -1,0 +1,9 @@
+[Unit]
+Description=S2 fan control (HDD + SoC), one shot per timer tick
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/s2-fan-hdd.sh
+TimeoutStartSec=20
+Nice=5

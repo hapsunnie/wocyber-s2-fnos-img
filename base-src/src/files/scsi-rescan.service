@@ -1,0 +1,17 @@
+[Unit]
+Description=S2 minimal: rescan SCSI buses once at boot (no self-heal)
+# 只排两件事：等 udev 把盘枚举出来、赶在 storage 服务 trim_init 之前。
+# 这里不排任何自愈相关单元 —— 那些单元属于自愈包，洁版里不存在。
+After=local-fs.target systemd-udev-settle.service
+Before=trim_init.service
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+# 逐 host 写入：echo "- - -" > /sys/class/scsi_host/host*/scan 在匹配到两个以上 host 时
+# 会被 bash 判成 ambiguous redirect，整条命令放弃，一盘都扫不到。
+ExecStart=/bin/bash -c 'for h in /sys/class/scsi_host/host*/scan; do [ -e "$h" ] || continue; echo "- - -" > "$h" 2>/dev/null || true; done; sleep 2; partprobe 2>/dev/null || true'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
