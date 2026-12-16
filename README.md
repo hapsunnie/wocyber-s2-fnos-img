@@ -150,7 +150,7 @@ tail -5 /var/log/s2-fan-hdd.log
 442b97a1c2ad7594b0f23c03d211cc4dd27865267f43860391e48967f8c5a510  s2-fan-hdd.sh        (13187 B)
 fb8bd83b94c01edfe7963955012da4197f0306811c3ddc2861514b799ce8c9da  s2-base-pkg-1.0.8.run (45296 B)
 d4d7796d9756118e5892c0ad4abf41ad178cb257a928985c073732512cb7495a  S2硬件管家-2.0.5.fpk   (251083 B)
-c2c4d7dd7d7b72a37bfb9e7637151b6dd94f82a4a3470ac724d1ce0e9c34ab31  S2-npu-fix-1.0.0.fpk  (174080 B)
+2e918c154cd3988ba0ad9716ca3771311468651fe705e3bc1d01f8b354ded9bb  pkg/S2-npu-fix-1.0.0.fpk  (138930 B)
 ```
 
 **Release 资产用 ASCII 名**（GitHub 上传端点会把中文名截成 `S2.-1.2.1.sh`，所以只能这样），对照：

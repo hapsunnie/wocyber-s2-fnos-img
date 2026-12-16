@@ -18,7 +18,13 @@ S2 NPU 修复 打包器（薄壳 fpk）
   ICON.PNG / ICON_256.PNG
   LICENSE
 
-可复现：所有成员 mtime 固定、uid/gid=0、gzip 头 mtime=0，同样输入必得同样 sha256。
+外层 fpk 本身必须是 gzip 压缩的 tar（tar.gz）。2026-12-16 修：此前只有内层 app.tgz
+是 gzip，外层写成裸 tar，应用中心解包拿到空目录，报
+「code 10111 checkPackage .../cmd/uninstall_init is not exist」→ 界面「应用包数据不完整」。
+install-local -d（直接喂解好的目录）不受影响，所以自测没暴露。
+
+可复现：所有成员 mtime 固定、uid/gid=0、内外两层 gzip 头 mtime=0（且不写文件名），
+同样输入必得同样 sha256。
 用法：python 脚本 [--ver 1.0.0] [--out pkg/S2-npu-fix-1.0.0.fpk]
 """
 import argparse
@@ -202,7 +208,8 @@ def main():
     outer.append(("wizard/install", os.path.join(SRC, "wizard/install"), 0o644))
     outer.append(("wizard/uninstall", os.path.join(SRC, "wizard/uninstall"), 0o644))
 
-    with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tf:
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.GNU_FORMAT) as tf:
         # 目录成员（与官方包一致：cmd/ wizard/ config/ 有独立条目）
         for d in ("cmd", "config", "wizard"):
             ti = tarfile.TarInfo(d)
@@ -214,6 +221,12 @@ def main():
             tf.addfile(ti)
         for name, path, mode in outer:
             add_file(tf, name, path, mode)
+
+    # 外层必须 gzip：应用中心先 gunzip 再解 tar，裸 tar 会被当成空包
+    with open(out, "wb") as f:
+        with gzip.GzipFile(fileobj=f, mode="wb", compresslevel=9,
+                           mtime=0, filename="") as gz:
+            gz.write(raw.getvalue())
 
     for p in (tmp_app, tmp_man, tmp_init):
         try:

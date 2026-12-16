@@ -1,2 +1,4 @@
 # build_base_pkg.py 的产物目录：成品在 pkg/，这里只是中间物
 base-src/out/
+# NPU 修复打包器的产物目录：成品在 pkg/
+npu-fix-src/out/

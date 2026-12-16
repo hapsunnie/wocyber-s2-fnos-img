@@ -54,8 +54,10 @@ S2 NPU 修复 1.0.0 —— 校验与改动记录（2026-12-16）
 
 【产物】
   文件      pkg/S2-npu-fix-1.0.0.fpk
-  大小      174,080 B
-  sha256    c2c4d7dd7d7b72a37bfb9e7637151b6dd94f82a4a3470ac724d1ce0e9c34ab31
+  大小      138,930 B
+  sha256    2e918c154cd3988ba0ad9716ca3771311468651fe705e3bc1d01f8b354ded9bb
+            （2026-12-16 容器修复后的值；裸 tar 旧值 174,080 B /
+              c2c4d7dd7d7b72a37bfb9e7637151b6dd94f82a4a3470ac724d1ce0e9c34ab31 已作废）
   app.tgz   md5 c2b70e764e96f64f2a10b9dbb9d53754（manifest checksum 与此一致）
   成员 21 个：
     cmd/ config/ wizard/ app.tgz LICENSE
@@ -81,12 +83,24 @@ S2 NPU 修复 1.0.0 —— 校验与改动记录（2026-12-16）
            自带闸口、不依赖 app/；退出码取 precheck 的 0/1，输出写 TRIM_TEMP_LOGFILE。
   另：app.tgz 的根必须是 scripts/...，不能是 app/scripts/...
      （写成后者会被展开到 <DEST>/app/scripts，install_callback 找不到 payload）。
+  ④ **外层 fpk 本身必须是 gzip 压缩的 tar**（2026-12-16 真机用户报障后定位）
+     现象：应用中心「手动安装」到最后一刻弹「安装失败 / 应用包数据不完整，无法继续使用。
+           请卸载后重新安装」；服务端 /var/log/trim_app_center/error.log 同步报
+           code 10111 Msg:"checkPackage /tmp/appcenter.pack.xxx/cmd/uninstall_init is not exist"
+     排查：cmd/uninstall_init 明明在包里 → 说明应用中心根本没解开包。比头字节即分晓：
+           管家 fpk 1F 8B 08 00（gzip）→ 正常；本包 63 6D 64 2F（"cmd/"，裸 tar）→ 失败。
+           应用中心先 gunzip 再解 tar，裸 tar 第一步就失败，临时目录为空 → 判「数据不完整」。
+     为何自测没暴露：当初走的是 appcenter-cli install-local -d <解开目录>（直接喂目录），
+           绕过了容器解包这一层，于是打包器里 tarfile.open(out, "w") 的漏写 gzip 一直没被抓住。
+     修法：打包脚本改成先写内存 tar，再 gzip（compresslevel=9、mtime=0、filename=""）落盘。
+           内层 21 个成员与 app.tgz（md5 c2b70e76…）一字节未动，只换容器。
 
 【实机安装实测（251，2026-12-16 19:50 卸载 → 20:02 装 fpk）】
   1) 先用 /tmp/s2npu-fix.sh rollback 卸掉手打版：
      三处还原为 ELF（950,160 / 978,848 / 950,160 B），.real 消失，
      libhwinfo.so.0 仍指向 0.8（证明删掉的那段确实没在起作用），ai_manager active。
-  2) appcenter-cli install-fpk <fpk> → code 10111（下载链路，本机可用性差）不通；
+  2) appcenter-cli install-fpk <fpk> → code 10111 不通（当时判为「下载链路」，
+     实为外层裸 tar 导致解包为空，见下方 ④）；
      appcenter-cli install-local -d <解开目录> → Installation complete。
   3) 安装后核对：
      · appcenter-cli list → s2npufix 1.0.0 running
