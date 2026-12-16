@@ -1,0 +1,22 @@
+#!/bin/bash
+# 安装前：跑闸口，判断本机是否真的存在该问题（不通过就阻断安装）
+set -u
+APP_NAME="${TRIM_APPNAME:-s2npufix}"
+DEST="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
+LOG_OUT="${TRIM_TEMP_LOGFILE:-/dev/null}"
+
+SRC=""
+for d in "${DEST}/scripts" "${DEST}/target/scripts" \
+         "/var/apps/${APP_NAME}/scripts" "/var/apps/${APP_NAME}/target/scripts"; do
+    [ -d "$d" ] && { SRC="$d"; break; }
+done
+
+if [ -z "$SRC" ] || [ ! -f "$SRC/precheck.sh" ]; then
+    echo "安装包内未找到闸口脚本（precheck.sh），已停止安装。" > "$LOG_OUT"
+    exit 1
+fi
+
+OUT="$(bash "$SRC/precheck.sh" 2>&1)"
+RC=$?
+printf '%s\n' "$OUT" > "$LOG_OUT"
+exit "$RC"

@@ -1,0 +1,52 @@
+#!/bin/bash
+# 卸载后：调内嵌补丁脚本 rollback，把三处程序还原成官方原版（.real），并清掉状态。
+# 只还原本补丁替换过的那三个程序，别的一概不碰。
+set -u
+APP_NAME="${TRIM_APPNAME:-s2npufix}"
+VAR_DIR="${TRIM_PKGVAR:-/var/apps/${APP_NAME}/var}"
+DEST="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
+LOG_OUT="${TRIM_TEMP_LOGFILE:-/dev/null}"
+
+LOG=/var/log/s2-npu-fix.log
+STATE_DIR=/var/lib/s2npufix
+echo "========== $(date '+%F %T') uninstall_callback ==========" >> "$LOG" 2>/dev/null
+
+SH="$STATE_DIR/fnos_s2_npu_fix.sh"
+if [ ! -f "$SH" ]; then
+    for d in "${DEST}/scripts" "${DEST}/target/scripts" \
+             "/var/apps/${APP_NAME}/scripts" "/var/apps/${APP_NAME}/target/scripts"; do
+        [ -f "$d/fnos_s2_npu_fix.sh" ] && { SH="$d/fnos_s2_npu_fix.sh"; break; }
+    done
+fi
+
+if [ -f "$SH" ]; then
+    bash "$SH" rollback >> "$LOG" 2>&1
+    RC=$?
+else
+    echo "!! 未找到补丁脚本，无法执行 rollback（请手动确认三处 .real 是否还在）" | tee -a "$LOG" > "$LOG_OUT"
+    RC=1
+fi
+
+# 兜底自检：还原后三处应当都是 ELF；仍有包装器就明说，别静默留下半包状态
+LEFT=0
+for b in /usr/trim/lib/ai_manager/com.trim.face_det/cp311/face_det.bin \
+         /usr/trim/lib/ai_manager/com.trim.txt2vec/cp311/txt2vec.bin \
+         /usr/trim/lib/ai_manager/com.trim.img2vec/cp311/img2vec.bin; do
+    [ -f "$b" ] || continue
+    if ! head -c 4 "$b" 2>/dev/null | grep -qa ELF; then
+        echo "!! 仍是包装器：$b（.real 缺失？请手动处理）" >> "$LOG" 2>/dev/null
+        LEFT=$((LEFT + 1))
+    fi
+done
+
+cp -f /tmp/fnos_s2_npu_fix.log "$VAR_DIR/logs/fnos_s2_npu_fix-uninstall.$(date '+%Y%m%d-%H%M%S').log" 2>/dev/null
+rm -f "$STATE_DIR/state" 2>/dev/null
+rm -f "$SH" 2>/dev/null
+rmdir "$STATE_DIR" 2>/dev/null
+
+if [ "$RC" = "0" ] && [ "$LEFT" = "0" ]; then
+    echo "已还原为官方原版，ai_manager 已重启。日志：$LOG" > "$LOG_OUT"
+    exit 0
+fi
+echo "回滚返回 $RC，仍有 $LEFT 处未还原，请查看 $LOG" | tee -a "$LOG" > "$LOG_OUT"
+exit 1

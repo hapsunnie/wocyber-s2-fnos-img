@@ -1,0 +1,7 @@
+{
+    "defaults": {
+        "run-as": "root"
+    },
+    "username": "s2npufix",
+    "groupname": "s2npufix"
+}

@@ -1,0 +1,8 @@
+#!/bin/bash
+# 本应用没有常驻服务：它只在安装 / 卸载两个回调里动作一次。
+# 保留 main 只为让应用中心的状态判定有明确答复（否则会一直显示「未启动」）。
+case "$1" in
+    start|stop) exit 0 ;;
+    status)     exit 0 ;;
+    *)          exit 1 ;;
+esac

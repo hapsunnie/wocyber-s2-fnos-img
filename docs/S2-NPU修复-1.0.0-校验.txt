@@ -1,0 +1,81 @@
+S2 NPU 修复 1.0.0 —— 校验与改动记录（2026-12-16）
+=======================================================
+
+【为什么有这个包】
+  fnOS ARM（RK356x）NPU 不工作：监控面板 NPU 栏恒 0%，相册「使用人脸识别」回退 CPU/ONNX。
+  1011 镜像与 1202 OTA 都带此问题，属官方上游 bug。
+  根因：RK3568 是 RKNPU lite，不支持 --rknn_core_mask；ai_manager 下发该参数失败后
+        failedBootCmdCache 记住失败，永久降级 ONNX，重启 ai_manager 也清不掉。
+
+【为什么不做进镜像】
+  1) 官方 bug，官方必修；嵌进镜像等于代官方打补丁，官方修好后还要加版本判断，越管越烂。
+  2) NPU 只影响 AI 相册等增值功能，不影响 NAS 基本可用（S2 的刚需是散热与自愈）。
+  3) 动态失效：只要 ai_manager 升级，包装器就被覆盖、自动复原 —— 随镜像走反而留下残骸。
+  4) 不稀释自愈与指纹体系：本包不在 s2-base-manifest / 自愈清单里，也不进镜像脚本。
+
+【行为口径】
+  改动仅三处同名包装器（原程序备份 *.real）：
+    /usr/trim/lib/ai_manager/com.trim.face_det/cp311/face_det.bin   ONNX 启动命令 → RKNN
+    /usr/trim/lib/ai_manager/com.trim.txt2vec/cp311/txt2vec.bin     剥 --rknn_core_mask
+    /usr/trim/lib/ai_manager/com.trim.img2vec/cp311/img2vec.bin     剥 --rknn_core_mask
+  不碰内核、DTB、/boot；不装驱动；不改任何 systemd unit；唯一副作用是停/起一次 ai_manager。
+
+【与原始 fnos_s2_npu_fix.sh 的差异（唯一一处逻辑改动）】
+  删除 rollback 里 4 行「垃圾残留」：
+      if [ -L "$HWINFO_LINK" ] && [ -e "$HWINFO_08" ]; then
+        ln -sfn "$HWINFO_08" "$HWINFO_LINK"
+        log "libhwinfo.so.0 已恢复指向 0.8"
+      fi
+  理由：install 早已不再改 libhwinfo 链接，rollback 却无条件把它指回 0.8 ——
+        不对称，且会把「0.7 支撑的环境」在回滚时反而改坏。真机实测该链接本就是
+        -> libhwinfo.so.0.8（Nov 16），这段等于空转。删除后回滚只还原真正被替换的三处程序。
+  另：头注释同步改写（说明不再动 libhwinfo）；其余逻辑逐字未动。
+  未采纳的三项（按用户「除了垃圾残留外只加闸口」的要求，保留原样）：
+    · LOG 仍为 /tmp/fnos_s2_npu_fix.log（安装回调会拷一份到 /var/log/s2-npu-fix-run.log）
+    · rollback 仍是无条件 mv .real → bin（官方升级后回滚会把旧程序盖回去）
+    · 无 status 动作（改为由 precheck.sh 承担只读体检）
+
+【安装闸口（precheck.sh，install_init 调用，返回非 0 即阻断安装）】
+  G1 机型：/proc/device-tree/compatible 含 rockchip,rk3568
+  G2 ai_manager 与三个 cp311 子进程目录在位
+  G3 /var/apps/trim.ai-runtime-rk3568/target + models/{face_det,face_rec}.rk3568.rknn
+  G4 问题存在性：在 .real / 当前 bin / 同目录 rknn 运行库中检索 core_mask 字符串
+     全部检索不到 → 判定「这版 ai_manager 不带该参数，可能官方已修」→ 拒绝安装
+  另输出三处目标现状（原生 ELF / 已是包装器 / 异常态），供用户判断是否重装。
+
+【真机实测（251，内核 6.18.18.c1202-trim）】
+  闸口试跑 RC=0，输出：
+    通过：RK3568 / ai_manager 在位 / 三目录在位 / AI Runtime / 两个 rknn 模型
+    证据 7 处：txt2vec.bin(+.real) / img2vec.bin(+.real) /
+              face_det 的 lib/insight_rknn.cpython-311-aarch64-linux-gnu.so /
+              txt2vec、img2vec 的 lib/rknn_session.cpython-311-aarch64-linux-gnu.so
+    现状：三处均「已是包装器（已修复）」—— 说明该机此前已手动打过补丁
+    bash -n 对 precheck.sh 与 fnos_s2_npu_fix.sh 均通过
+
+【产物】
+  文件      pkg/S2-npu-fix-1.0.0.fpk
+  大小      163,840 B
+  sha256    4cdfdcdf6f62d56f2fdcad139389892bf37c6c0ff26f4a82452f6211c6ae8a32
+  app.tgz   md5 70936d7422646bac861a32c37ba00200（manifest checksum 与此一致）
+  成员 15 个：
+    cmd/ config/ wizard/ app.tgz LICENSE
+    cmd/install_callback cmd/install_init cmd/main cmd/uninstall_callback
+    config/privilege ICON.PNG ICON_256.PNG manifest wizard/install wizard/uninstall
+
+【包内结构与口径】
+  install_init       → 跑 precheck.sh，输出经 TRIM_TEMP_LOGFILE 回显给向导；非 0 即阻断
+  install_callback   → 把 payload 落到 /var/lib/s2npufix/ 后执行 install；日志双份留痕；
+                       写 /var/lib/s2npufix/state（版本、内核、三处 ELF/包装器状态、大小）
+  uninstall_callback → 执行 rollback；随后自检三处是否仍为包装器，未还原则报出并以非 0 退出
+  main               → 无常驻服务，start/stop/status 一律 0（仅为让应用中心状态判定有答复）
+  config/privilege   → run-as root（要写 /usr/trim）
+
+【可复现打包】
+  python scripts/S2-NPU修复-打包-1.0.0.py --ver 1.0.0
+  固定 mtime=1735689600、uid/gid=0、gzip mtime=0，同输入同 sha256。
+  脚本内置 EXPECT 指纹防呆：payload / precheck 被改动会拒绝打包（确认改动后回填）。
+
+【使用时序】
+  官方修复前：应用中心装本包 → 相册重新点「使用人脸识别」→
+    grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/stdout.log | tail -5
+  官方修复后：应用中心卸载（闸口也会以「无 core_mask 证据」拒绝再次安装）。

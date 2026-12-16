@@ -1,0 +1,15 @@
+appname               = s2npufix
+version               = @VERSION@
+display_name          = S2 NPU 修复（RK3568） @VERSION@
+desc                  = <b>S2 NPU 修复 @VERSION@</b><br>修 fnOS ARM 在 RK3568（RKNPU lite）上的 NPU 不工作问题：监控面板 NPU 占用一直 0%、相册「使用人脸识别」回退到 CPU/ONNX。<br>根因是 <code>--rknn_core_mask</code> 这个参数 RKNPU lite 不支持，ai_manager 下发失败后把该能力永久降级（failedBootCmdCache 记着，重启也清不掉）。本包在三处模型子进程上套同名包装器：txt2vec / img2vec 剥掉 core_mask；face_det 把 ONNX 启动命令改写成 RKNN，从而真正跑在 NPU 上。<br><br><b>改动范围（只有这些）</b>：替换 /usr/trim/lib/ai_manager 下的三个程序（同名包装器，原程序备份为 *.real）；安装/卸载时重启一次 ai_manager。<b>不碰内核、不碰 DTB、不碰 /boot、不装驱动、不改任何服务单元。</b><br><br><b>闸口</b>：安装前自动校验机型为 RK3568、ai_manager 与三个子进程在位、AI Runtime 与 rknn 模型齐备、本机程序里确实存在 core_mask 参数；任一条不满足直接阻止安装，避免装一个不需要或用不上的补丁。<br><br><b>回滚</b>：应用中心卸载 = 把三处程序从 *.real 还原成官方原版并重启 ai_manager。<br><br><b>时效</b>：这是绕官方 bug 的临时手段。官方 OTA 修好 ai_manager 后（届时 core_mask 不会再被下发，闸口也会自己拦住），请卸载本包。<br><br>适用：fnOS ARM 1.2.1011 镜像 / 1202 OTA，内核 6.18.18.c1202-trim，机型 WITXIAOHUI S2（RK3568）。
+platform              = arm
+source                = thirdparty
+maintainer            = hapsunnie
+maintainer_url        = https://github.com/hapsunnie/wocyber-s2-fnos-img
+distributor           = hapsunnie
+distributor_url       = https://github.com/hapsunnie/wocyber-s2-fnos-img
+os_min_version        = 0.9.0
+checkport             = false
+install_type          =
+changelog             = v@VERSION@｜首个版本。修 RK3568（RKNPU lite）上 NPU 占用恒 0%、相册人脸识别回退 ONNX：三处包装器（face_det ONNX→RKNN、txt2vec/img2vec 剥 core_mask），原程序备份 *.real，卸载即回滚。<br>闸口四项：RK3568 机型 / ai_manager 与三子进程 / AI Runtime + rknn 模型 / 程序内确实存在 core_mask（无证据即判定官方已修，拒绝安装）。<br>清掉旧脚本里一处垃圾残留：rollback 原本无条件把 libhwinfo.so.0 指回 0.8（install 早已不改这个链接，回滚却仍硬写），本版删除该段，回滚只还原真正被替换的三个程序。<br>本包与镜像、基础包、硬件管家完全解耦：不进镜像、不随自愈、不写入任何镜像指纹清单。
+checksum=@CHECKSUM@

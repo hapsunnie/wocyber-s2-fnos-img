@@ -1,0 +1,45 @@
+[
+    {
+        "stepTitle": "这是一个修 NPU 的补丁",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "<b>它修什么</b>：RK3568 是 RKNPU lite，不支持 <code>--rknn_core_mask</code> 参数。飞牛 AI 服务（ai_manager）下发该参数失败后会把「使用人脸识别」永久降级成 CPU/ONNX，监控面板里的 NPU 占用也就一直是 0%。本补丁在三处模型子进程上套一层包装器：剥掉 core_mask、把 ONNX 启动命令改写成 RKNN。"
+            },
+            {
+                "type": "tips",
+                "helpText": "<b>它不改什么</b>：不碰内核、不碰 DTB、不碰 /boot、不装任何驱动。<b>唯一的系统改动是把 /usr/trim/lib/ai_manager 下的三个程序替换成同名包装器</b>，原程序备份为 <code>*.real</code>；官方升级 ai_manager 时会自动覆盖回去，等于自动复原。"
+            },
+            {
+                "type": "tips",
+                "helpText": "<b>会中断一次</b>：安装过程要停掉再拉起 ai_manager（几秒），正在跑的人脸识别任务会中断后重试。"
+            }
+        ]
+    },
+    {
+        "stepTitle": "安装前的自动校验",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "下一步会先做闸口校验（不会改任何东西）：机型是 RK3568、ai_manager 与三个子进程在位、AI Runtime 与 rknn 模型齐备、以及<b>本机确实存在 core_mask 参数</b>。任何一条不满足都会<b>直接拦住安装</b>，不会让你装上一个不需要、或者装了也用不上的补丁。"
+            },
+            {
+                "type": "tips",
+                "helpText": "若闸口提示「未找到 core_mask 证据」，说明这版 ai_manager 已经不带该参数（大概率官方已修复），这时<b>不要装</b>，等官方版本即可。"
+            }
+        ]
+    },
+    {
+        "stepTitle": "更多资料",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "项目仓库：https://github.com/hapsunnie/wocyber-s2-fnos-img —— 安装日志 /var/log/s2-npu-fix.log，补丁原始日志 /var/log/s2-npu-fix-run.log。"
+            },
+            {
+                "type": "tips",
+                "helpText": "卸载即回滚：应用中心点卸载会把三个程序还原成官方原版并重启 ai_manager，不留残留。官方修复后请及时卸载本补丁。"
+            }
+        ]
+    }
+]

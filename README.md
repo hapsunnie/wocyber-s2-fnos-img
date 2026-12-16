@@ -140,6 +140,7 @@ tail -5 /var/log/s2-fan-hdd.log
 | 风扇引擎 | 1.2.2（13,187 B） | 1.2.1 | state 与当前曲线不自洽 → 丢弃回差沿用，改 conf 立即生效 |
 | 自愈 | 2.0.2 | 2.0.1 | B 档 |
 | 硬件管家 | 2.0.5 | 2.0.4 | native 交回内嵌引擎，卡片 1.2.4 |
+| S2 NPU 修复 | 1.0.0（可选 fpk） | — | 新增。绕官方 rk356x NPU bug，**不进镜像、不装也能用** |
 
 ## 8. 指纹
 
@@ -149,6 +150,7 @@ tail -5 /var/log/s2-fan-hdd.log
 442b97a1c2ad7594b0f23c03d211cc4dd27865267f43860391e48967f8c5a510  s2-fan-hdd.sh        (13187 B)
 adc4905a2efca155d73e218fe3945ebe920cb632167f98e417073ba00f1a0e5d  s2-base-pkg-1.0.7.run (45172 B)
 409852981e125f47d2439fd225d81835820d05fd162ebc3319f871307f7c3af0  S2硬件管家-2.0.5.fpk   (251102 B)
+4cdfdcdf6f62d56f2fdcad139389892bf37c6c0ff26f4a82452f6211c6ae8a32  S2-npu-fix-1.0.0.fpk  (163840 B)
 ```
 
 **Release 资产用 ASCII 名**（GitHub 上传端点会把中文名截成 `S2.-1.2.1.sh`，所以只能这样），对照：
@@ -162,12 +164,38 @@ adc4905a2efca155d73e218fe3945ebe920cb632167f98e417073ba00f1a0e5d  s2-base-pkg-1.
 | `S2-heal-2.0.2.run` | `pkg/S2自愈-2.0.2.run` |
 | `S2-hwctl-2.0.5.fpk` | `pkg/S2硬件管家-2.0.5.fpk` |
 
-## 9. 目录
+## 9. S2 NPU 修复（可选 fpk，不进镜像）
+
+fnOS ARM 在 RK3568 上 NPU 不工作（监控面板 NPU 恒 0%、相册人脸识别回退 CPU/ONNX），是**官方 bug**，1011 镜像和 1202 OTA 都带。根因：RK3568 是 RKNPU lite，不支持 `--rknn_core_mask`，ai_manager 下发失败后走 `failedBootCmdCache` **永久降级 ONNX**，重启也清不掉。
+
+这是增值功能（不是刚需），所以**不嵌镜像**，做成独立 fpk 让需要的人在应用中心装：
+
+```
+pkg/S2-npu-fix-1.0.0.fpk
+```
+
+- **改动范围**：只替换 `/usr/trim/lib/ai_manager` 下三个同名包装器（face_det 把 ONNX 启动命令改写成 RKNN；txt2vec / img2vec 剥 core_mask），原程序备份 `*.real`。不碰内核、DTB、`/boot`、不装驱动、不改任何 unit。
+- **安装闸口**（任一条不满足就阻断安装）：机型 RK3568 / ai_manager 与三个子进程在位 / AI Runtime + `face_det.rk3568.rknn` `face_rec.rk3568.rknn` / **本机程序或运行库里确实存在 `core_mask`**（找不到就判定官方已修，拒绝安装）。
+- **回滚**：应用中心卸载 = 从 `*.real` 还原三处程序 + 重启 ai_manager。
+- **时效**：官方 OTA 修好后包装器会被覆盖、闸口也会自己拦住，届时卸载即可。
+- **装不上应用中心的机器**（刚刷机、还没建存储空间）：这个包帮不了你，它不随镜像走。要 NPU 就跑一次 `npu-fix-src/app/scripts/fnos_s2_npu_fix.sh`。
+
+源码与打包（payload 与 fpk 共用同一份脚本，单一真源）：
+
+```
+npu-fix-src/app/scripts/fnos_s2_npu_fix.sh   补丁本体（幂等，install / rollback）
+npu-fix-src/app/scripts/precheck.sh          安装闸口
+npu-fix-src/{cmd,wizard,config}              fpk 外壳（薄壳，不含补丁逻辑）
+scripts/S2-NPU修复-打包-1.0.0.py              可复现打包：python 脚本 --ver 1.0.0
+```
+
+## 10. 目录
 
 ```
 scripts/           当前版镜像脚本 + 风扇温控脚本
-pkg/               基础包、自愈、管家成品（可直接下载）
+pkg/               基础包、自愈、管家、NPU 修复成品（可直接下载）
 base-src/          基础包源码与素材（build_base_pkg.py + src/files）
+npu-fix-src/       NPU 修复 fpk 源码（payload + 闸口 + 外壳）
 docs/              校验/改动记录
 Previous_Versions/ 历史版本归档
 ```

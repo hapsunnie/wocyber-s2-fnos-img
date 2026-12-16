@@ -1,0 +1,15 @@
+[
+    {
+        "stepTitle": "卸载即回滚",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "卸载会把三处程序从 <code>*.real</code> 还原成官方原版（face_det / txt2vec / img2vec），然后重启 ai_manager。这一步就是完整回滚，不需要额外操作。"
+            },
+            {
+                "type": "tips",
+                "helpText": "如果卸载时提示「仍有包装器未还原」，通常是因为该程序的 <code>.real</code> 已被官方升级覆盖掉：此时官方版本本身就在位，无需处理；日志在 /var/log/s2-npu-fix.log。"
+            }
+        ]
+    }
+]
