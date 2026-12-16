@@ -15,6 +15,12 @@
     它与自愈 B 模式完全同构（multi-user.target + shutdown.target 各调一次库内 .run --apply），
     职责移交自愈 A/B/C，base 只做「基石 + 优化」的落地，不再承担任何自愈职能。
 
+1.0.8 变更：
+  · 修 /boot 只读残留：判据从 grep -q 'ro'（会被 fstab 的 errors=remount-ro 误命中）
+    改成按逗号切开、整项 -qx 'ro'；并去掉「写完后回挂只读」那一步 ——
+    fnOS 的 fstab 本来就是 rw，OTA 装内核要往 /boot 写，回挂只读会让 OTA 直接
+    Read-only file system 失败。
+
 用法：
     python build_base_pkg.py            # 构建 + 自验
     python build_base_pkg.py --check    # 只校验已产出的 .run
@@ -27,7 +33,7 @@ import sys
 import tarfile  # noqa: F401  (保留：便于将来换 tar 载体)
 import zipfile
 
-VER = "1.0.7"
+VER = "1.0.8"
 MARKER = "#__S2_REF_PAYLOAD_BELOW__"
 ZIP_NAME = "s2-ref-base-%s.zip" % VER
 RUN_NAME = "s2-base-pkg-%s.run" % VER
@@ -394,7 +400,7 @@ archive_old_lib() {
 # ------------------------------------------------------------------ 安装 / 修复
 do_apply() {
   prepare lib
-  local rows act src dst mode sha key val unit cur ts bkd changed=0 boot_was_ro=0
+  local rows act src dst mode sha key val unit cur ts bkd changed=0
   # 安装窗口：自愈引擎看到这个标记就让路，避免和本安装器并发写同一批落点。
   # 标记里写本进程 pid（自愈 2.0.2 起会先探 pid 是否还活着），
   # 被 kill -9 抓不到 trap 时也不会让引擎白等——属主一消失标记即视为陈旧。
@@ -402,8 +408,10 @@ do_apply() {
   trap 'release_mark' EXIT INT TERM HUP
   ts="$(date +%Y%m%d-%H%M%S)"; bkd="$LIB/backup/$ts"
   mkdir -p "$bkd" || die '无法建备份目录'
-  if findmnt -no OPTIONS /boot 2>/dev/null | grep -q 'ro'; then
-    boot_was_ro=1
+  # /boot 真要写才临时重挂 rw；判据必须整项匹配 —— fstab 里 errors=remount-ro
+  # 本身就含 'ro'，用 grep -q 'ro' 会天天误判。写完不回挂只读：fnOS 的 fstab
+  # 本来就是 rw，OTA 装内核/换 dtb 都要写 /boot。
+  if findmnt -no OPTIONS /boot 2>/dev/null | tr ',' '\n' | grep -qx 'ro'; then
     mount -o remount,rw /boot >/dev/null 2>&1 || warn '/boot remount rw 失败'
   fi
   archive_old_lib
@@ -476,9 +484,6 @@ do_apply() {
         fi ;;
     esac
   done < "$RTSV"
-  if [ "$boot_was_ro" = 1 ]; then
-    mount -o remount,ro /boot >/dev/null 2>&1 || warn '/boot 未能还原只读'
-  fi
   say ''
   if [ "$changed" = 0 ]; then ok '没有任何改动：系统已与参考库一致'; else ok "共落地 $changed 处改动"; fi
   # 自愈/守卫调用本函数很频繁：没写任何东西就别留空备份目录

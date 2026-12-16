@@ -1,0 +1,82 @@
+S2 基础包 1.0.8 —— /boot 被误挂只读的修复（2026-12-16）
+
+【一句话】
+  1.0.7 里 /boot 的「是不是只读」判据用 grep -q 'ro'，被 fstab 的
+  errors=remount-ro 命中，于是每次自愈都把 /boot 回挂成只读；fnOS OTA 装内核
+  要往 /boot 写，直接 Read-only file system 失败。1.0.8 只改这一处。
+
+【现场证据（真机 trim / 192.168.1.251）】
+  /var/log/dpkg.error.log：
+    dpkg: error processing archive /var/tmp/trim-update/linux-image-6.18.18.c1276-trim_…_arm64-rk35xx.deb (--install):
+     unable to clean up mess surrounding './boot/System.map-6.18.18.c1276-trim'
+     before installing another version: Read-only file system
+  /var/log/syslog（trim-update）：
+    21:21:23 execute script 'preupdate'...
+    21:22:07 updating 'linux-image-6.18.18.c1276-trim'...
+    21:22:10 failed to install / failed to update
+  挂载态：/boot  /dev/mmcblk1p1 ext4  ro,noatime,errors=remount-ro
+          fstab 原值：defaults,noatime,errors=remount-ro（即 rw）
+  journalctl -k：
+    21:18:18.858  mounted filesystem … r/w        ← 内核按 fstab 挂的是 rw
+    21:18:51.053  s2-heal: heal 触发 → base 1.0.7 --apply
+    21:18:51.435  re-mounted …                    ← base 重挂 rw
+    21:18:51.842  re-mounted … ro                 ← base 又挂回 ro（就是这步）
+    21:18:51.868  s2-heal: heal 完成
+
+【根因】
+  findmnt -no OPTIONS /boot 输出形如
+    rw,noatime,errors=remount-ro
+  其中 "errors=remount-ro" 本身含子串 "ro"，grep -q 'ro' 恒为真 →
+  boot_was_ro 恒为 1 → 结尾无条件 mount -o remount,ro /boot。
+  与 OTA 无关的误伤：只要基础包装上并跑过一次自愈，/boot 就永久只读。
+
+【1.0.8 改了什么（只有这一处逻辑）】
+  改前：
+    if findmnt -no OPTIONS /boot 2>/dev/null | grep -q 'ro'; then
+      boot_was_ro=1
+      mount -o remount,rw /boot …
+    fi
+    …（结尾）if [ "$boot_was_ro" = 1 ]; then mount -o remount,ro /boot; fi
+  改后：
+    if findmnt -no OPTIONS /boot 2>/dev/null | tr ',' '\n' | grep -qx 'ro'; then
+      mount -o remount,rw /boot …
+    fi
+  · 判据改为按逗号切开、整项匹配，errors=remount-ro 不再误命中；
+  · 去掉「写完回挂只读」这一步 —— fnOS 的 fstab 本来就是 rw，OTA 装内核/换 dtb
+    都要写 /boot，回挂只读没有任何外部依据，属于自造轮子；
+  · boot_was_ro 变量随之删除。
+  落点十项（dtb / board.json / fnEnv.txt fdtfile / rtc-first.conf / scsi-rescan.service /
+  s2-fan-hdd.sh / s2-fan-hdd.service / s2-fan-hdd.timer / 两条 enable）一字未改。
+
+【产物指纹（2026-12-16）】
+  s2-base-pkg-1.0.8.run        45,296 B
+  sha256 fb8bd83b94c01edfe7963955012da4197f0306811c3ddc2861514b799ce8c9da
+  s2-ref-base-1.0.8.zip        25,643 B
+  sha256 d2a0e0dc991d687fcc8822464bf75d5d7223d956bcfed81099109f172f5a6beb
+  s2-base-pkg-img-1.0.8.run    25,415 B
+  sha256 d72f615eebd1f28412887a997684940e835a98d686eabe2a48bacf9dde5b9f5e
+  s2-base-pkg-1.0.8-窗口版.sh  54,291 B
+  sha256 aaeee1cef40fe94f741b8c6395b8ffdae52b8f70a702de008723d954b7bf658b
+  上一版（已归档 Previous_Versions/）s2-base-pkg-1.0.7.run 45,172 B /
+    adc4905a2efca155d73e218fe3945ebe920cb632167f98e417073ba00f1a0e5d
+  说明：zip 与 1.0.7 只差 manifest.json 里的 ver 字段，落点内容完全相同；
+        因此 ZIP_SHA256 变化，属于预期。
+
+【镜像侧连带】
+  镜像脚本 S2镜像制作-1.2.2.sh 的版本闸死认 base 1.0.7，故出一版 1.2.3：
+    S2MK_VER='1.2.3'  WANT_BASE_VER='1.0.8'
+  逻辑零变化（1.2.2 做过同样的事：仅把闸跟到当时的 base）。
+  S2镜像制作-1.2.3.sh  27,755 B
+  sha256 d2f2f06350723f98ba01c667e2f89ec073ae2b7e00929d6e0824056c97923093
+  1.2.2 已归档 Previous_Versions/。
+
+【上机步骤（真机）】
+  sudo bash s2-base-pkg-1.0.8.run            # 交互菜单，选安装/修复
+  sudo bash s2-base-pkg-1.0.8.run --status   # 只读自检，期望 0 处 ❌
+  findmnt -no OPTIONS /boot                  # 期望 rw,noatime,errors=remount-ro（不再 ro）
+  自愈侧无需改动：s2-heal.sh 取 /var/lib/s2-ref 下版本号最大的 base 安装器，
+  装完 1.0.8 后下次开机/关机自愈自动调 1.0.8。
+
+【回归】
+  /boot 恢复 rw 后回应用中心重试 OTA；升级写内核成功即闭环。
+  之后再起机，自愈仍会跑（日志 tag s2-heal），但不会再动 /boot 挂载态。

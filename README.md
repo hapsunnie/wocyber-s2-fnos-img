@@ -6,7 +6,7 @@
 
 - 作者：hapsunnie
 - 适用机型：WOCYBER / 智小惠 S2（RK3568）
-- 当前镜像脚本：**1.2.2**　配套基础包：**1.0.7**　配套自愈：**2.0.2（B 档）**
+- 当前镜像脚本：**1.2.3**　配套基础包：**1.0.8**　配套自愈：**2.0.2（B 档）**
 - 管家可选件：**S2 硬件管家 2.0.5**（装了就在内嵌温控之上做自定义，不装也能正常用）
 
 ---
@@ -15,13 +15,13 @@
 
 | 层 | 装在哪 | 谁在管 | 没有它会怎样 |
 |---|---|---|---|
-| **基础包** `s2-base-pkg-1.0.7` | eMMC `/` 与 `/boot`，**写进镜像** | 自愈（可选） | 没 DTB 温控、没 HDD 温控、RTC 归零、SATA 不热插拔 |
+| **基础包** `s2-base-pkg-1.0.8` | eMMC `/` 与 `/boot`，**写进镜像** | 自愈（可选） | 没 DTB 温控、没 HDD 温控、RTC 归零、SATA 不热插拔 |
 | **自愈** `S2自愈-2.0.2` | eMMC，独立 `.run` | systemd timer | 基础包文件被 OTA 覆盖后不会自动修回 |
 | **硬件管家** `s2hwctl` | `/vol1/@appcenter/` | 应用中心 | 没有 Web UI、没有 LED/beep、没有曲线自定义 |
 
 镜像里只有第一层。**自愈和管家都是"刷完机、建好存储空间之后再装"** —— 镜像里预置管家行不通，因为首启还没有存储空间，应用中心装不了任何应用。
 
-## 2. 基础包 1.0.7 装了什么（10 项，一个不多）
+## 2. 基础包 1.0.8 装了什么（10 项，一个不多）
 
 | 落点 | 文件 | 作用 |
 |---|---|---|
@@ -72,13 +72,13 @@
 
 ```bash
 # 先准备底图：到 https://fnnas.com/download-arm 自行下载最新「友善 NanoPi R5S」镜像
-sudo bash S2镜像制作-1.2.2.sh <底图.img> <s2-base-pkg-1.0.7.run> <S2自愈-2.0.2.run> \
+sudo bash S2镜像制作-1.2.3.sh <底图.img> <s2-base-pkg-1.0.8.run> <S2自愈-2.0.2.run> \
      -o <输出.img>
 
 # 例
-sudo bash S2镜像制作-1.2.2.sh \
+sudo bash S2镜像制作-1.2.3.sh \
      fnos_arm_r5s_xxxx.img \
-     pkg/s2-base-pkg-1.0.7.run \
+     pkg/s2-base-pkg-1.0.8.run \
      pkg/S2自愈-2.0.2.run \
      -o fnos_S2_base107_healB202.img
 
@@ -87,20 +87,20 @@ sudo bash S2镜像制作-1.2.2.sh \
 --fan <file>      用更新的风扇包覆盖 base 内建三件（调该包的 --stage；一般不需要）
 --plan            只验包 + 打印落点计划，不复制、不挂载、不产出
 --keep            保留临时解包目录，便于排查
---allow-ver       跳过包版本闸（默认死认 base 1.0.7 / 自愈 2.0.2）
+--allow-ver       跳过包版本闸（默认死认 base 1.0.8 / 自愈 2.0.2）
 ```
 
 沙盒自测（不碰真镜像，只验清单与落点）：
 
 ```bash
 S2MK_ROOT=/tmp/box/root S2MK_BOOT=/tmp/box/boot \
-  bash S2镜像制作-1.2.2.sh <占位.img> pkg/s2-base-pkg-1.0.7.run pkg/S2自愈-2.0.2.run --plan
+  bash S2镜像制作-1.2.3.sh <占位.img> pkg/s2-base-pkg-1.0.8.run pkg/S2自愈-2.0.2.run --plan
 # 需先手放一份 /tmp/box/boot/fnEnv.txt 当样本
 ```
 
 脚本会做：
 
-1. 包体逐字节校验（base 1.0.7、自愈 2.0.2 的 sha256 与大小）
+1. 包体逐字节校验（base 1.0.8、自愈 2.0.2 的 sha256 与大小）
 2. 挂载镜像的 `/` 与 `/boot`，按 `map_dst` 表落 10 项
 3. 写 base 运行态、enable 两个 unit
 4. **无条件复核**风扇三件（`s2-fan-hdd.sh` + service + timer + `timers.target.wants` 软链 + `bash -n` 语法）
@@ -113,10 +113,10 @@ S2MK_ROOT=/tmp/box/root S2MK_BOOT=/tmp/box/boot \
 
 ```bash
 # 看基础包状态（只读，0 = 全对）
-sudo ./s2-base-pkg-1.0.7.run --status
+sudo ./s2-base-pkg-1.0.8.run --status
 
 # 修复 / 重装（非交互）
-sudo ./s2-base-pkg-1.0.7.run --apply
+sudo ./s2-base-pkg-1.0.8.run --apply
 
 # 装自愈（之后 OTA 覆盖会被自动挂回）
 sudo ./S2自愈-2.0.2.run          # 无参安装
@@ -135,8 +135,8 @@ tail -5 /var/log/s2-fan-hdd.log
 
 | 组件 | 当前 | 上一版 | 关键差异 |
 |---|---|---|---|
-| 镜像脚本 | 1.2.2 | 1.2.1 | 版本闸跟到 base 1.0.7；逻辑零变化 |
-| 基础包 | 1.0.7 | 1.0.6 | 引擎 1.2.1 → 1.2.2；manifest 十项不变，只有引擎字节变 |
+| 镜像脚本 | 1.2.3 | 1.2.2 | 版本闸跟到 base 1.0.8；逻辑零变化 |
+| 基础包 | 1.0.8 | 1.0.7 | 修 /boot 被误挂只读（grep `ro` 命中 `errors=remount-ro`）；落点十项一字未改 |
 | 风扇引擎 | 1.2.2（13,187 B） | 1.2.1 | state 与当前曲线不自洽 → 丢弃回差沿用，改 conf 立即生效 |
 | 自愈 | 2.0.2 | 2.0.1 | B 档 |
 | 硬件管家 | 2.0.5 | 2.0.4 | native 交回内嵌引擎，卡片 1.2.4 |
@@ -148,7 +148,7 @@ tail -5 /var/log/s2-fan-hdd.log
 
 ```
 442b97a1c2ad7594b0f23c03d211cc4dd27865267f43860391e48967f8c5a510  s2-fan-hdd.sh        (13187 B)
-adc4905a2efca155d73e218fe3945ebe920cb632167f98e417073ba00f1a0e5d  s2-base-pkg-1.0.7.run (45172 B)
+fb8bd83b94c01edfe7963955012da4197f0306811c3ddc2861514b799ce8c9da  s2-base-pkg-1.0.8.run (45296 B)
 d4d7796d9756118e5892c0ad4abf41ad178cb257a928985c073732512cb7495a  S2硬件管家-2.0.5.fpk   (251083 B)
 c2c4d7dd7d7b72a37bfb9e7637151b6dd94f82a4a3470ac724d1ce0e9c34ab31  S2-npu-fix-1.0.0.fpk  (174080 B)
 ```
@@ -157,10 +157,10 @@ c2c4d7dd7d7b72a37bfb9e7637151b6dd94f82a4a3470ac724d1ce0e9c34ab31  S2-npu-fix-1.0
 
 | 资产 | 仓库文件 |
 |---|---|
-| `S2-mk-1.2.2.sh` | `scripts/S2镜像制作-1.2.2.sh` |
+| `S2-mk-1.2.2.sh` | `scripts/S2镜像制作-1.2.3.sh` |
 | `S2-fan-1.2.2.sh` | `scripts/S2风扇温控-1.2.2.sh` |
-| `s2-base-pkg-1.0.7.run` | `pkg/s2-base-pkg-1.0.7.run` |
-| `s2-ref-base-1.0.7.zip` | `pkg/s2-ref-base-1.0.7.zip` |
+| `s2-base-pkg-1.0.8.run` | `pkg/s2-base-pkg-1.0.8.run` |
+| `s2-ref-base-1.0.8.zip` | `pkg/s2-ref-base-1.0.8.zip` |
 | `S2-heal-2.0.2.run` | `pkg/S2自愈-2.0.2.run` |
 | `S2-hwctl-2.0.5.fpk` | `pkg/S2硬件管家-2.0.5.fpk` |
 
