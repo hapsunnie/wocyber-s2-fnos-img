@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fnOS NAS 局域网搜索</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F172A'/%3E%3Cpath d='M16 6l9 5.2v10.4L16 26.8 7 21.6V11.2L16 6z' fill='none' stroke='%2322D3EE' stroke-width='2.4'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%2334D399'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0B1220; --surface:#101A30; --surface2:#0F172A; --line:#1E293B;
+    --text:#E2E8F0; --dim:#8BA3C7; --faint:#5B7399;
+    --accent:#22D3EE; --ok:#34D399; --warn:#FBBF24; --bad:#F87171;
+    --mono:ui-monospace,SFMono-Regular,Consolas,"Cascadia Mono",monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html{color-scheme:dark}
+  body{
+    background:
+      radial-gradient(1100px 420px at 50% -160px, rgba(34,211,238,.10), transparent 65%),
+      var(--bg);
+    color:var(--text);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    min-height:100vh;
+  }
+  .wrap{max-width:880px; margin:0 auto; padding:20px 16px 48px}
+  header{display:flex; align-items:center; gap:12px; padding:6px 2px 18px}
+  .logo{flex:0 0 auto; width:34px; height:34px}
+  h1{font-size:19px; font-weight:700; letter-spacing:.2px}
+  .sub{color:var(--dim); font-size:12.5px; margin-top:2px}
+  .badge{margin-left:auto; display:flex; align-items:center; gap:6px; color:var(--dim);
+    font:12px var(--mono); background:var(--surface); border:1px solid var(--line);
+    padding:5px 10px; border-radius:999px}
+  .dot{width:8px; height:8px; border-radius:50%; background:var(--faint)}
+  .dot.on{background:var(--ok); box-shadow:0 0 8px rgba(52,211,153,.7)}
+  .dot.run{background:var(--accent); box-shadow:0 0 8px rgba(34,211,238,.7); animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  .panel{background:var(--surface); border:1px solid var(--line); border-radius:12px;
+    padding:16px; margin-bottom:14px}
+  .panel h2{font-size:13px; font-weight:600; color:var(--dim); margin-bottom:12px;
+    letter-spacing:.4px}
+  .row{display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end}
+  .field{display:flex; flex-direction:column; gap:5px}
+  .field label{font-size:12px; color:var(--dim)}
+  .field input{
+    width:118px; background:var(--surface2); border:1px solid var(--line); color:var(--text);
+    border-radius:8px; padding:9px 10px; font:15px var(--mono);
+  }
+  .field input:focus{outline:2px solid rgba(34,211,238,.55); outline-offset:1px; border-color:transparent}
+  .field.wide input{width:160px}
+  .field.small input{width:70px}
+  button{
+    font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line);
+    background:var(--surface2); color:var(--text); padding:9px 14px; min-height:40px;
+    transition:border-color .15s, background .15s;
+  }
+  button:hover{border-color:var(--faint)}
+  button:focus-visible{outline:2px solid rgba(34,211,238,.6); outline-offset:2px}
+  button:disabled{opacity:.45; cursor:not-allowed}
+  .primary{background:linear-gradient(180deg,#0EA5B7,#0E7490); border-color:#0E7490; color:#04141C; font-weight:700}
+  .primary:hover{filter:brightness(1.1); border-color:#0EA5B7}
+  .check{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--dim);
+    min-height:44px; cursor:pointer; user-select:none}
+  .check input{width:18px; height:18px; accent-color:var(--accent)}
+  .actions{display:flex; gap:10px; margin-left:auto}
+  .hint{font-size:12px; color:var(--faint); margin-top:10px}
+  .hint b{color:var(--dim); font-weight:600}
+  .msg{font-size:12.5px; color:var(--warn); margin-top:8px; min-height:0}
+  .prog{display:flex; align-items:center; gap:14px}
+  .bar{flex:1; height:8px; border-radius:99px; background:var(--surface2); overflow:hidden;
+    border:1px solid var(--line)}
+  .bar i{display:block; height:100%; width:0%; background:var(--accent); border-radius:99px;
+    transition:width .15s linear}
+  .stats{font:12.5px var(--mono); color:var(--dim); white-space:nowrap}
+  .stats b{color:var(--accent); font-weight:700}
+  .stats b.found{color:var(--ok)}
+  table{width:100%; border-collapse:collapse; table-layout:fixed}
+  colgroup col:first-child{width:30%}
+  colgroup col:nth-child(2){width:13%}
+  colgroup col:nth-child(3){width:13%}
+  colgroup col:last-child{width:44%}
+  th{font-size:12px; font-weight:600; color:var(--faint); text-align:left; padding:8px 8px;
+    border-bottom:1px solid var(--line); letter-spacing:.3px}
+  td{padding:10px 8px; border-bottom:1px solid rgba(30,41,59,.55); vertical-align:middle}
+  td.ip{font:14px var(--mono)}
+  .tag{display:inline-block; font:12px var(--mono); padding:3px 8px; border-radius:6px;
+    border:1px solid var(--line); color:var(--dim)}
+  .tag.on{color:#052E24; background:var(--ok); border-color:var(--ok); font-weight:700}
+  .tag.off{color:var(--faint)}
+  .ops{display:flex; gap:8px; flex-wrap:wrap}
+  .ops button{padding:6px 12px; min-height:38px; font-size:13px}
+  .ops .open{background:rgba(34,211,238,.12); border-color:rgba(34,211,238,.5); color:#7DD3FC; font-weight:600}
+  .ops .open:hover{background:rgba(34,211,238,.22)}
+  .rowlink{cursor:pointer}
+  .rowlink:hover td{background:rgba(34,211,238,.05)}
+  .empty{color:var(--faint); text-align:center; padding:22px 8px; font-size:13px}
+  .note{color:var(--faint); font-size:12px; line-height:1.8; padding:4px 2px}
+  .note b{color:var(--dim)}
+  .toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%);
+    background:#0E2A33; color:#7DD3FC; border:1px solid rgba(34,211,238,.4);
+    padding:9px 16px; border-radius:8px; font-size:13px; opacity:0; pointer-events:none;
+    transition:opacity .2s}
+  .toast.show{opacity:1}
+  @media (max-width:600px){
+    .actions{margin-left:0; width:100%}
+    .actions button{flex:1}
+    .row{gap:8px}
+    .field input{width:100%}
+    .field{flex:1; min-width:90px}
+    .field.wide input,.field.small input{width:100%}
+    .prog{flex-wrap:wrap}
+    .stats{white-space:normal}
+    colgroup col:first-child{width:32%}
+    colgroup col:nth-child(2){width:14%}
+    colgroup col:nth-child(3){width:14%}
+    colgroup col:last-child{width:40%}
+    td{padding:9px 6px}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="7" fill="#101A30" stroke="#1E293B"/>
+      <path d="M16 6l9 5.2v10.4L16 26.8 7 21.6V11.2L16 6z" fill="none" stroke="#22D3EE" stroke-width="2.4"/>
+      <circle cx="16" cy="16" r="3.4" fill="#34D399"/>
+    </svg>
+    <div>
+      <h1>fnOS NAS 局域网搜索</h1>
+      <div class="sub">浏览器版 · 探测 5666 端口指纹（与飞牛同步客户端一致的识别方式）</div>
+    </div>
+    <div class="badge"><span class="dot" id="stateDot"></span><span id="stateText">就绪</span></div>
+  </header>
+
+  <section class="panel">
+    <h2>扫描范围</h2>
+    <div class="row">
+      <div class="field wide"><label>子网（本机 IPv4 前三段）</label>
+        <input id="prefix" inputmode="numeric" placeholder="192.168.1" autocomplete="off"></div>
+      <div class="field small"><label>起始</label><input id="start" inputmode="numeric" value="1"></div>
+      <div class="field small"><label>结束</label><input id="end" inputmode="numeric" value="254"></div>
+      <button id="btnDetect" title="尝试从浏览器自动识别本机 IP">自动检测</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label class="check"><input type="checkbox" id="probe80"> 同时探测 80 端口（显示其他设备）</label>
+      <div class="actions">
+        <button class="primary" id="btnStart">开始搜索</button>
+        <button id="btnStop" disabled>停止</button>
+      </div>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="hint">提示：浏览器不能发送 mDNS 组播，本页用「5666 端口可达 + 可选 80 端口」识别 fnOS 设备；
+      打开后点击设备即可跳转 fnOS 桌面。</div>
+  </section>
+
+  <section class="panel">
+    <div class="prog">
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="stats"><span id="statDone">0</span>/<span id="statTotal">0</span> ·
+        发现 <b class="found" id="statFound">0</b> · <span id="statTime">0.0s</span></div>
+    </div>
+    <div id="httpsWarn" class="msg" style="display:none">当前页面以 HTTPS 打开，浏览器会拦截对局域网 http://IP:5666 的探测。
+      请直接双击本地 HTML 文件打开（file://）。</div>
+  </section>
+
+  <section class="panel">
+    <h2>发现结果</h2>
+    <table>
+      <colgroup><col><col><col><col></colgroup>
+      <thead><tr><th>IP 地址</th><th>5666</th><th>80</th><th>操作</th></tr></thead>
+      <tbody id="tbody">
+        <tr><td colspan="4" class="empty">尚未开始搜索</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <p class="note"><b>说明</b>：识别机制与桌面工具一致——fnOS 面板固定监听 <b>5666</b>（HTTP，nginx + 飞牛界面），
+    5667 为 HTTPS 面板（浏览器证书校验无法直连，故不探测）；80 端口对飞牛设备会 302 跳转到 5666。
+    mDNS 通道（<b>_trim._tcp.local.</b>）只有本机程序才能发组播，网页版采用端口指纹替代。
+    本页不联网、不上传任何数据，所有探测仅发生在你的浏览器与局域网之间。</p>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  var P = 5666, P80 = 80, CONC = 32, TIMEOUT = 700;
+  var $ = function(id){ return document.getElementById(id); };
+  var prefixEl=$('prefix'), startEl=$('start'), endEl=$('end'), probe80El=$('probe80');
+  var barFill=$('barFill'), statDone=$('statDone'), statTotal=$('statTotal'),
+      statFound=$('statFound'), statTime=$('statTime'), tbody=$('tbody'),
+      msg=$('msg'), stateDot=$('stateDot'), stateText=$('stateText');
+  var running=false, stopFlag=false, controllers=new Set(), foundCount=0;
+
+  function setState(kind, text){
+    stateDot.className='dot'+(kind==='on'?' on':kind==='run'?' run':'');
+    stateText.textContent=text;
+  }
+  function showMsg(t){ msg.textContent=t||''; }
+  function toast(t){
+    var el=$('toast'); el.textContent=t; el.classList.add('show');
+    clearTimeout(el._t); el._t=setTimeout(function(){ el.classList.remove('show'); },1800);
+  }
+
+  // ---- 子网处理 ----
+  function norm(v){ return String(v||'').trim().replace(/[^\d.\s-]/g,''); }
+  function buildIPs(){
+    var p=norm(prefixEl.value);
+    if(!/^\d{1,3}(\.\d{1,3}){2}$/.test(p)){
+      showMsg('子网格式不对，应为三段，例如 192.168.1（不含最后一段）');
+      return null;
+    }
+    var a=parseInt(p.split('.')[0],10), b=parseInt(p.split('.')[1],10), c=parseInt(p.split('.')[2],10);
+    var s=parseInt(norm(startEl.value),10), e=parseInt(norm(endEl.value),10);
+    if(isNaN(s)||isNaN(e)||s<1||e>254||s>e){ showMsg('起始/结束应在 1-254 之间且起始不大于结束'); return null; }
+    if(a>255||b>255||c>255){ showMsg('子网数字超出范围'); return null; }
+    var ips=[]; for(var i=s;i<=e;i++){ ips.push(a+'.'+b+'.'+c+'.'+i); }
+    return ips;
+  }
+
+  // ---- 探测 ----
+  function probe(ip, port){
+    var ctrl=new AbortController();
+    controllers.add(ctrl);
+    var timer=setTimeout(function(){ try{ctrl.abort();}catch(e){} }, TIMEOUT);
+    return fetch('http://'+ip+':'+port+'/', {mode:'no-cors', signal:ctrl.signal, credentials:'omit'})
+      .then(function(){ return true; })
+      .catch(function(){ return false; })
+      .then(function(r){
+        clearTimeout(timer); controllers.delete(ctrl); return r;
+      });
+  }
+
+  function mapLimit(items, limit, fn, onItem){
+    var idx=0, done=0;
+    function worker(){
+      return new Promise(function(resolve){
+        (function step(){
+          if(stopFlag){ resolve(); return; }
+          var i=idx++;
+          if(i>=items.length){ resolve(); return; }
+          Promise.resolve(fn(items[i], i)).then(function(r){
+            done++; onItem(r, items[i], i, done);
+            step();
+          });
+        })();
+      });
+    }
+    var n=Math.min(limit, items.length), ws=[];
+    for(var k=0;k<n;k++){ ws.push(worker()); }
+    return Promise.all(ws);
+  }
+
+  // ---- 渲染 ----
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(ch){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
+
+  function addRow(ip, p80open){
+    var tr=document.createElement('tr');
+    tr.className='rowlink';
+    tr.innerHTML=
+      '<td class="ip">'+esc(ip)+'</td>'+
+      '<td><span class="tag on">在线</span></td>'+
+      '<td>'+(p80open?'<span class="tag on">开放</span>':'<span class="tag off">—</span>')+'</td>'+
+      '<td><div class="ops">'+
+        '<button class="open" data-open="'+esc(ip)+'">打开桌面</button>'+
+        '<button data-copy="'+esc(ip)+'">复制 IP</button>'+
+      '</div></td>';
+    tbody.appendChild(tr);
+    tr.addEventListener('click', function(ev){
+      if(ev.target.closest('button')) return;   // 按钮自己处理
+      openDesktop(ip);
+    });
+  }
+
+  function openDesktop(ip){
+    window.open('http://'+ip+':'+P+'/', '_blank', 'noopener');
+  }
+  function copyIP(ip){
+    function fallback(){
+      var ta=document.createElement('textarea');
+      ta.value=ip; ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); toast('IP 已复制'); }
+      catch(e){ toast('复制失败，请手动复制'); }
+      document.body.removeChild(ta);
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(ip).then(function(){ toast('IP 已复制'); }, fallback);
+    } else { fallback(); }
+  }
+
+  tbody.addEventListener('click', function(ev){
+    var b=ev.target.closest('button'); if(!b) return;
+    var ip=b.getAttribute('data-open'); if(ip){ openDesktop(ip); return; }
+    ip=b.getAttribute('data-copy'); if(ip){ copyIP(ip); }
+  });
+
+  // ---- 主流程 ----
+  function startSearch(){
+    if(running) return;
+    var ips=buildIPs(); if(!ips) return;
+    running=true; stopFlag=false; foundCount=0;
+    barFill.style.width='0%'; statTotal.textContent=ips.length;
+    statDone.textContent='0'; statFound.textContent='0'; statTime.textContent='0.0s';
+    tbody.innerHTML='<tr><td colspan="4" class="empty">搜索中…</td></tr>';
+    showMsg(''); setState('run','搜索中');
+    $('btnStart').disabled=true; $('btnStop').disabled=false;
+    var t0=performance.now(), doneCnt=0, has80=probe80El.checked, rows={};
+
+    mapLimit(ips, CONC, function(ip){
+      return probe(ip, P).then(function(open){
+        if(!open) return {ip:ip, p:false, p80:false};
+        return probe(ip, P80).then(function(p80){
+          return {ip:ip, p:true, p80:has80?p80:false};
+        });
+      });
+    }, function(r, ip, i, done){
+      doneCnt=done;
+      if(r.p){
+        foundCount++;
+        if(!rows[ip]){ rows[ip]=true; addRow(ip, r.p80); }
+      }
+      statDone.textContent=doneCnt;
+      statFound.textContent=foundCount;
+      statTime.textContent=((performance.now()-t0)/1000).toFixed(1)+'s';
+      barFill.style.width=Math.round(doneCnt/ips.length*100)+'%';
+    }).then(function(){
+      running=false;
+      $('btnStart').disabled=false; $('btnStop').disabled=true;
+      var secs=((performance.now()-t0)/1000).toFixed(1);
+      statTime.textContent=secs+'s';
+      setState('on','完成');
+      if(foundCount===0){
+        tbody.innerHTML='<tr><td colspan="4" class="empty">未发现 fnOS 设备。确认 NAS 已开机并接入同一局域网；若子网不对请手动填写本机 IPv4 前三段重试。</td></tr>';
+      }
+      toast('搜索完成：发现 '+foundCount+' 台');
+    });
+  }
+
+  function stopSearch(){
+    if(!running) return;
+    stopFlag=true;
+    controllers.forEach(function(c){ try{c.abort();}catch(e){} });
+    controllers.clear();
+    setState('','已停止');
+    $('btnStart').disabled=false; $('btnStop').disabled=true;
+    showMsg('已停止，当前为已发现的部分设备');
+  }
+
+  $('btnStart').addEventListener('click', startSearch);
+  $('btnStop').addEventListener('click', stopSearch);
+  prefixEl.addEventListener('keydown', function(e){ if(e.key==='Enter') startSearch(); });
+
+  // ---- 自动检测本机 IP ----
+  function webrtcIPs(){
+    return new Promise(function(resolve){
+      var ips=[];
+      try{
+        var pc=new RTCPeerConnection({iceServers:[]});
+        pc.createDataChannel('probe');
+        pc.onicecandidate=function(e){
+          if(!e.candidate){ try{pc.close();}catch(x){} resolve(ips); return; }
+          var m=/(\d{1,3}(?:\.\d{1,3}){3})/.exec(e.candidate.candidate||'');
+          if(m && ips.indexOf(m[1])<0) ips.push(m[1]);
+        };
+        pc.createOffer().then(function(o){ return pc.setLocalDescription(o); })
+          .catch(function(){ try{pc.close();}catch(x){} resolve(ips); });
+        setTimeout(function(){ try{pc.close();}catch(x){} resolve(ips); },1200);
+      }catch(e){ resolve(ips); }
+    });
+  }
+  $('btnDetect').addEventListener('click', function(){
+    var host=location.hostname;
+    var done=function(ips){
+      var ip=null;
+      if(ips.length){
+        // 选私网段地址
+        for(var i=0;i<ips.length;i++){
+          if(/^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ips[i])){ ip=ips[i]; break; }
+        }
+        if(!ip) ip=ips[0];
+      }
+      if(ip){
+        var parts=ip.split('.');
+        prefixEl.value=parts[0]+'.'+parts[1]+'.'+parts[2];
+        localStorage.setItem('fnos_prefix', prefixEl.value);
+        showMsg('已识别本机 IP：'+ip+'，子网自动填为 '+prefixEl.value);
+      } else {
+        showMsg('未能自动识别本机 IP（浏览器隐私限制）。请查看本机 IPv4 地址，填写前三段后重试。');
+      }
+    };
+    if(/^(\d{1,3}\.){3}\d{1,3}$/.test(host)){ done([host]); return; }
+    webrtcIPs().then(done);
+  });
+
+  // ---- 初始化 ----
+  (function init(){
+    var saved=null;
+    try{ saved=localStorage.getItem('fnos_prefix'); }catch(e){}
+    if(saved && /^\d{1,3}(\.\d{1,3}){2}$/.test(saved)){ prefixEl.value=saved; }
+    else {
+      var host=location.hostname;
+      if(/^(\d{1,3}\.){3}\d{1,3}$/.test(host)){
+        var parts=host.split('.');
+        prefixEl.value=parts[0]+'.'+parts[1]+'.'+parts[2];
+      } else {
+        prefixEl.value='192.168.1';
+      }
+    }
+    if(location.protocol==='https:'){ $('httpsWarn').style.display='block'; }
+  })();
+})();
+</script>
+</body>
+</html>
