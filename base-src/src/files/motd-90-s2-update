@@ -1,0 +1,49 @@
+#!/bin/sh
+# S2 系统更新提示（motd）
+# 位置：/etc/update-motd.d/90-s2-update
+# 数据源：/var/lib/s2-sysupdate/state.json（由 s2-sysupdate 每日写入）
+# 无更新 / 无状态文件 / 状态文件损坏时，完全静默，不干扰正常登录。
+
+STATE=/var/lib/s2-sysupdate/state.json
+
+[ -r "$STATE" ] || exit 0
+grep -q '"update_available":true' "$STATE" || exit 0
+
+# 颜色：只在输出到终端时启用
+C_HEAD='\033[1;36m'
+C_KEY='\033[1;33m'
+C_OFF='\033[0m'
+if [ ! -t 1 ]; then C_HEAD=''; C_KEY=''; C_OFF=''; fi
+
+human() {
+    _b=$1
+    if [ -z "$_b" ]; then echo ""; return; fi
+    if [ "$_b" -ge 1048576 ] 2>/dev/null; then
+        echo "$((_b / 1048576)).$(((_b % 1048576) * 10 / 1048576)) MB"
+    elif [ "$_b" -ge 1024 ] 2>/dev/null; then
+        echo "$((_b / 1024)) KB"
+    else
+        echo "${_b} B"
+    fi
+}
+
+printf '%b\n' "${C_HEAD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${C_OFF}"
+printf ' %bS2 系统更新可用%b\n' "$C_KEY" "$C_OFF"
+
+# 每个组件一行：{"id":"…","name":"…","current":"…","latest":"…","size":N}
+# 状态文件是单行 JSON，先按 { 切开，再逐项取字段
+# 末尾补一个换行：原文件最后一行没有换行符时，read 会因 EOF 丢弃该项
+{ cat "$STATE"; echo; } | tr '{' '\n' |
+sed -n 's/^"id":"[^"]*","name":"\([^"]*\)","current":"\([^"]*\)","latest":"\([^"]*\)","size":\([0-9]*\)}.*/\1|\2|\3|\4/p' |
+while IFS='|' read -r name cur new size; do
+    printf '   %s：%s → %s（%s）\n' "$name" "$cur" "$new" "$(human "$size")"
+done
+
+_ts=$(sed -n 's/.*"checked_at":\([0-9]*\).*/\1/p' "$STATE" | head -1)
+if [ -n "$_ts" ]; then
+    printf '   检查于 %s\n' "$(date -d "@$_ts" '+%Y-%m-%d %H:%M' 2>/dev/null || echo '未知')"
+fi
+
+printf '   安装：sudo s2-sysupdate upgrade\n'
+printf '%b\n' "${C_HEAD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${C_OFF}"
+exit 0
