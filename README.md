@@ -6,7 +6,7 @@
 
 - 作者：hapsunnie
 - 适用机型：WOCYBER / 智小惠 S2（RK3568）
-- 当前镜像脚本：**1.2.4**　配套基础包：**1.0.8**　配套自愈：**2.0.2（`--model 1|2|3` 选档，默认 2）**
+- 当前镜像脚本：**1.2.5**　配套基础包：**1.0.10**　配套自愈：**2.0.2（`--model 1|2|3` 选档，默认 2）**
 - 管家可选件：**S2 硬件管家 2.0.5**（装了就在内嵌温控之上做自定义，不装也能正常用）
 
 ---
@@ -15,36 +15,41 @@
 
 | 层 | 装在哪 | 谁在管 | 没有它会怎样 |
 |---|---|---|---|
-| **基础包** `s2-base-pkg-1.0.8` | eMMC `/` 与 `/boot`，**写进镜像** | 自愈（可选） | 没 DTB 温控、没 HDD 温控、RTC 归零、SATA 不热插拔 |
+| **基础包** `s2-base-pkg-1.0.10` | eMMC `/` 与 `/boot`，**写进镜像** | 自愈（可选） | 没 DTB 温控、没 HDD 温控、RTC 归零、SATA 不热插拔 |
 | **自愈** `S2自愈-2.0.2` | eMMC，独立 `.run` | systemd timer | 基础包文件被 OTA 覆盖后不会自动修回 |
 | **硬件管家** `s2hwctl` | `/vol1/@appcenter/` | 应用中心 | 没有 Web UI、没有 LED/beep、没有曲线自定义 |
 
 镜像里只有第一层。**自愈和管家都是"刷完机、建好存储空间之后再装"** —— 镜像里预置管家行不通，因为首启还没有存储空间，应用中心装不了任何应用。
 
-## 2. 基础包 1.0.8 装了什么（10 项，一个不多）
+## 2. 基础包 1.0.10 装了什么（14 项，一个不多）
 
 | 落点 | 文件 | 作用 |
 |---|---|---|
-| `/boot/dtb/rockchip/` | `rk3568-wocyber-s2-r2.dtb` | 温控 70/75/85/临界95、hw-tshut 105、风扇 0-2/3-5 档、HDMI 自检输出保持 |
+| `/boot/dtb/rockchip/` | `rk3568-wocyber-s2-r3.dtb` | 温控 62/70/75/80 四阶 + 85 降频/临界 95、hw-tshut 105、风扇 30~100%（6 档）、HDMI 自检输出保持 |
 | `/boot/` | `board.json` | 板型标识 |
-| `/boot/armbianEnv.txt`（setkey） | `fdtfile=rockchip/rk3568-wocyber-s2-r2.dtb` | 绑定 DTB |
+| `/boot/fnEnv.txt`（setkey） | `fdtfile=rockchip/rk3568-wocyber-s2-r3.dtb` | 绑定 DTB |
 | `/etc/modules-load.d/` | `s2-rtc-first.conf` | RTC 先加载，开机时间不跳 |
 | `/etc/systemd/system/` | `scsi-rescan.service` | SATA 热插拔重扫 |
-| `/usr/local/sbin/` | `s2-fan-hdd.sh` | **温控引擎**（SoC+HDD 双路，5 s 一拍） |
+| `/usr/local/sbin/` | `s2-fan-hdd.sh` | **温控引擎**（SoC+HDD 双路，5 s 一拍；含 85 ℃ 分级热降频） |
 | `/etc/systemd/system/` | `s2-fan-hdd.service` | 引擎 oneshot |
 | `/etc/systemd/system/` | `s2-fan-hdd.timer` | 5 s 周期 |
+| `/usr/local/sbin/` | `s2-thermal-cap-guard.sh` | **热降频兜底**（引擎心跳陈旧即把 `max_freq` 还回去） |
+| `/etc/systemd/system/` | `s2-thermal-cap-guard.service` | 兜底 oneshot |
+| `/etc/systemd/system/` | `s2-thermal-cap-guard.timer` | 30 s 巡检 |
 | enable | `scsi-rescan` → multi-user | |
 | enable | `s2-fan-hdd.timer` → timers | |
+| enable | `s2-thermal-cap-guard.timer` → timers | |
 
 **故意不装**：`/etc/s2-fan-hdd.conf` 不进包。这个文件引擎只 `source`、**不会自动生成**，要改曲线得自己建；镜像脚本会反向断言"镜像里出现它就算失败"（谁把 conf 打进包，自愈重放就会把用户手调的曲线打回默认）。同样不装：任何 LED/beep 服务、任何美化脚本。
 
-## 3. 温控引擎 1.2.2 行为
+## 3. 温控引擎 1.2.4 行为
 
 **两路曲线**，取较大档位：
 
-- SoC（`cpu-thermal`）：70 / 75 / 85 ℃ → `cur_state` 1 / 2 / 5（临界 95、硬件 105 保护）
+- SoC（`cpu-thermal`）：62 / 70 / 75 / 80 ℃ → `cur_state` 1 / 2 / 4 / 5（30% / 50% / 88% / 100%），回差 `SOC_HYST=2000`；临界 95、硬件 105 保护
+- 热降频（`scaling_max_freq`）：85 / 88 / 90 / 92 ℃ → 1416 / 1104 / 816 / 408 MHz，降到 82 ℃ 及以下才回满频（3 ℃ 回差）
 - HDD（内置 SATA 盘 `drivetemp` hwmon）：45 / 50 / 55 ℃ → `cur_state` 2 / 3 / 5，回差 `HDD_HYST=2000`
-- 扇档 → `cooling_deviceN/cur_state`，0-2 / 3-5 两个转速区间由 DTB 定义
+- 扇档 → `cooling_deviceN/cur_state`，6 档（0 / 30% / 50% / 70% / 88% / 100%）由 DTB 的 `cooling-levels` 定义
 
 **改曲线**：写 `/etc/s2-fan-hdd.conf`（纯 shell 变量，例如 `HDD_CURVE='48000:1 52000:3 56000:5'`、`HDD_HYST=3000`），下一拍即生效。**1.2.2 起改 conf 立即生效**——state 里沿用的 (档, 阈值) 若不在当前曲线里，会被判定为"曲线已变"并丢弃，不再拿老阈值参与回差判定（1.2.1 及以前会因此把风扇锁在旧档，必须人工删 `/run/s2-fan-hdd.state`）。
 
@@ -53,6 +58,8 @@
 **排除项**：SSD 不测温（`drivetemp` 是机械盘专有）、只认内置 SATA 口上的盘，扩展柜/USB 盘不参与。
 
 **单写者**：引擎启动即把自己绑定的那个 thermal zone 置 `governor=disabled`（`GOV_HOLD=1`），把 `cur_state` 收归独占，避免和内核 step_wise 每拍互抢造成转速抖动。
+
+**85 ℃ 热降频为什么在用户态**：本机内核 `CONFIG_CPU_THERMAL=y` 但 `CONFIG_CPU_FREQ_THERMAL` 未开启，`cpufreq` 冷却设备从未注册（`/sys/class/thermal` 只有 `pwm-fan`），DTB 里 85 ℃ 那条 `passive` map 没有设备可绑 —— 实测满载直奔 90 ℃ 也不降频，只剩 95 ℃ 临界硬保护。引擎的 `cap_apply()` 于是直接用 `scaling_max_freq` 分级限频，只在变化时写一次并记日志；配套 `s2-thermal-cap-guard.timer` 每 30 s 看一眼引擎心跳（`/run/s2-fan-hdd.alive`），心跳陈旧 >90 s 且仍被限频就把上限还回去，计时器停摆也不会把限频永久留在机器上。cap 可用 `CAP_ENABLE=0` 关掉，或改 `CAP_T*/CAP_F*` 调档位（conf 不随包走，内建值即上表）。
 
 ## 4. 与硬件管家的关系（2.0.5 起）
 
@@ -72,15 +79,15 @@
 
 ```bash
 # 先准备底图：到 https://fnnas.com/download-arm 自行下载最新「友善 NanoPi R5S」镜像
-sudo bash S2镜像制作-1.2.4.sh <底图.img> <s2-base-pkg-1.0.8.run> \
+sudo bash S2镜像制作-1.2.5.sh <底图.img> <s2-base-pkg-1.0.10.run> \
      --model <1|2|3> -o <输出.img>
 
 # 例（自愈档位只改一个数字）
-sudo bash S2镜像制作-1.2.4.sh \
+sudo bash S2镜像制作-1.2.5.sh \
      fnos_arm_r5s_xxxx.img \
-     pkg/s2-base-pkg-1.0.8.run \
+     pkg/s2-base-pkg-1.0.10.run \
      --model 2 \
-     -o fnos_S2_base108_heal2_202.img
+     -o fnos_S2_base1010_heal2_202.img
 
 # 参数
 --model <1|2|3>   自愈档位，与 S2自愈-*.run 菜单同一套编号，默认 2：
@@ -89,26 +96,26 @@ sudo bash S2镜像制作-1.2.4.sh \
                   3 = C 模式  A + B + 运行期实时 + 每日巡检
 --heal <file>     自愈包路径（不给就在 base 包同目录 / 其下 pkg / ./pkg 里找 S2自愈-*.run，取版本最高者）
 -o, --out <file>  输出镜像路径（不给则默认 <底图名>.heal<档位>.img）
---fan <file>      用更新的风扇包覆盖 base 内建三件（调该包的 --stage；一般不需要）
+--fan <file>      用更新的风扇包覆盖 base 内建六件（调该包的 --stage；一般不需要）
 --plan            只验包 + 打印落点计划，不复制、不挂载、不产出
 --keep            保留临时解包目录，便于排查
---allow-ver       跳过包版本闸（默认死认 base 1.0.8 / 自愈 2.0.2）
+--allow-ver       跳过包版本闸（默认死认 base 1.0.10 / 自愈 2.0.2）
 ```
 
 沙盒自测（不碰真镜像，只验清单与落点）：
 
 ```bash
 S2MK_ROOT=/tmp/box/root S2MK_BOOT=/tmp/box/boot \
-  bash S2镜像制作-1.2.4.sh <占位.img> pkg/s2-base-pkg-1.0.8.run --model 3 --plan
+  bash S2镜像制作-1.2.5.sh <占位.img> pkg/s2-base-pkg-1.0.10.run --model 3 --plan
 # 需先手放一份 /tmp/box/boot/fnEnv.txt 当样本
 ```
 
 脚本会做：
 
-1. 包体逐字节校验（base 1.0.8、自愈 2.0.2 的 sha256 与大小）
-2. 挂载镜像的 `/` 与 `/boot`，按 `map_dst` 表落 10 项
+1. 包体逐字节校验（base 1.0.10、自愈 2.0.2 的 sha256 与大小）
+2. 挂载镜像的 `/` 与 `/boot`，按包内 manifest 落 14 项
 3. 写 base 运行态、enable 两个 unit
-4. **无条件复核**风扇三件（`s2-fan-hdd.sh` + service + timer + `timers.target.wants` 软链 + `bash -n` 语法）
+4. **无条件复核**温控六件（引擎 + guard 脚本 + 两个 service + 两个 timer + 两条 `timers.target.wants` 软链 + `bash -n` 语法）
 5. **反向断言**：镜像里若出现 `/etc/s2-fan-hdd.conf` → 判失败
 6. 打身份戳，输出成品 img
 
@@ -118,10 +125,10 @@ S2MK_ROOT=/tmp/box/root S2MK_BOOT=/tmp/box/boot \
 
 ```bash
 # 看基础包状态（只读，0 = 全对）
-sudo ./s2-base-pkg-1.0.8.run --status
+sudo ./s2-base-pkg-1.0.10.run --status
 
 # 修复 / 重装（非交互）
-sudo ./s2-base-pkg-1.0.8.run --apply
+sudo ./s2-base-pkg-1.0.10.run --apply
 
 # 装自愈（之后 OTA 覆盖会被自动挂回）
 sudo ./S2自愈-2.0.2.run          # 无参安装
@@ -140,9 +147,9 @@ tail -5 /var/log/s2-fan-hdd.log
 
 | 组件 | 当前 | 上一版 | 关键差异 |
 |---|---|---|---|
-| 镜像脚本 | 1.2.4 | 1.2.3 | 自愈档位改 `--model 1\|2\|3`（同自愈包菜单编号），不再手改脚本里的 HEAL_TIER；自愈包可省略走自动定位 |
-| 基础包 | 1.0.8 | 1.0.7 | 修 /boot 被误挂只读（grep `ro` 命中 `errors=remount-ro`）；落点十项一字未改 |
-| 风扇引擎 | 1.2.2（13,187 B） | 1.2.1 | state 与当前曲线不自洽 → 丢弃回差沿用，改 conf 立即生效 |
+| 镜像脚本 | 1.2.5 | 1.2.4 | 仅版本闸跟到 base 1.0.10（本脚本逻辑零变化） |
+| 基础包 | 1.0.10 | 1.0.9 | 补 85 ℃ 用户态热降频（内核缺 `CONFIG_CPU_FREQ_THERMAL`）+ fail-safe 三件；manifest 10 → 14 项 |
+| 风扇引擎 | 1.2.4（脚本 42,119 B / 引擎 16,416 B） | 1.2.3 | 新增 `cap_apply()` 分级热降频 + 心跳；产出 guard 三件 |
 | 自愈 | 2.0.2 | 2.0.1 | 三档 a/b/c 由镜像脚本 `--model 1\|2\|3` 选择 |
 | 硬件管家 | 2.0.5 | 2.0.4 | native 交回内嵌引擎，卡片 1.2.4 |
 | S2 NPU 修复 | 1.1.0（可选 fpk） | 1.0.0 | 三动作对齐应用中心（启用/停用/卸载）+ 检测屏；OTA 换内核后点「启用」即重装激活。绕官方 rk356x NPU bug，**不进镜像** |
@@ -152,9 +159,9 @@ tail -5 /var/log/s2-fan-hdd.log
 完整清单见 [`SHA256SUMS.txt`](SHA256SUMS.txt)。三件核心：
 
 ```
-442b97a1c2ad7594b0f23c03d211cc4dd27865267f43860391e48967f8c5a510  s2-fan-hdd.sh        (13187 B)
-fb8bd83b94c01edfe7963955012da4197f0306811c3ddc2861514b799ce8c9da  s2-base-pkg-1.0.8.run (45296 B)
-d4d7796d9756118e5892c0ad4abf41ad178cb257a928985c073732512cb7495a  S2硬件管家-2.0.5.fpk   (251083 B)
+fbc6433ef4249c38f25b103be124656ba1a076fb672c4b1cf70bad0f8558bdd4  s2-fan-hdd.sh        (16416 B)
+d2405065ce8ecff50a162e9c963b0b1fa31106a43665f3eab6a5b505fa20df58  pkg/s2-base-pkg-1.0.10.run (48587 B)
+60b4d7b24bc8837bfd7b8af9d7c38a067c246fb106c992631002850fc6da768c  pkg/s2-ref-base-1.0.10.zip  (28837 B)
 25254895034c856c1082b6e66b15cfa5ffda5d0ea22068d8d0030c1392c4ebd3  pkg/S2-npu-fix-1.1.0.fpk  (142363 B)
 ```
 
@@ -162,10 +169,10 @@ d4d7796d9756118e5892c0ad4abf41ad178cb257a928985c073732512cb7495a  S2硬件管家
 
 | 资产 | 仓库文件 |
 |---|---|
-| `S2-mk-1.2.4.sh` | `scripts/S2镜像制作-1.2.4.sh` |
-| `S2-fan-1.2.2.sh` | `scripts/S2风扇温控-1.2.2.sh` |
-| `s2-base-pkg-1.0.8.run` | `pkg/s2-base-pkg-1.0.8.run` |
-| `s2-ref-base-1.0.8.zip` | `pkg/s2-ref-base-1.0.8.zip` |
+| `S2-mk-1.2.5.sh` | `scripts/S2镜像制作-1.2.5.sh` |
+| `S2-fan-1.2.4.sh` | `scripts/S2风扇温控-1.2.4.sh` |
+| `s2-base-pkg-1.0.10.run` | `pkg/s2-base-pkg-1.0.10.run` |
+| `s2-ref-base-1.0.10.zip` | `pkg/s2-ref-base-1.0.10.zip` |
 | `S2-heal-2.0.2.run` | `pkg/S2自愈-2.0.2.run` |
 | `S2-hwctl-2.0.5.fpk` | `pkg/S2硬件管家-2.0.5.fpk` |
 

@@ -21,6 +21,34 @@
     fnOS 的 fstab 本来就是 rw，OTA 装内核要往 /boot 写，回挂只读会让 OTA 直接
     Read-only file system 失败。
 
+1.0.9 变更：
+  · dtb 升版 r2 → r3（启动面按修订号绑定，不在 r2 文件名下换内容）：
+    文件名 rk3568-wocyber-s2-r2.dtb → rk3568-wocyber-s2-r3.dtb，fnEnv 的 fdtfile 同步指 r3；
+    旧的 r2 dtb 留在盘上（启动面不做删除），fdtfile 一旦指 r3 它就不再被加载。
+  · r3 相对 r2 改两处板级字符串（温控之外一字节未动）：
+    根节点 compatible 首项 rockchip,rk3568-witxiaohui-s2 → rockchip,rk3568-wocyber-s2，
+    model "Rockchip RK3568 WITXIAOHUI S2 Board NAS" → "…WOCYBER S2 Board NAS"。
+    另两项 compatible（onethingtech,onethingcloud-oec 稳定 MAC 白名单 / rockchip,rk3568）
+    保持不变；该步 dtb 由 74788 B → 74784 B（compatible 值 80→76 字节槽）。
+  · 温控分档与管家曲线对齐（两条控制路径同一组锚点，不再是兜底比主控激进）：
+    trips 62 / 70 / 75 / 80 ℃（active，回差统一 2000）+ 85 ℃ passive（DVFS 降频）
+    + 95 ℃ critical；cooling-maps 改为单档映射：62 ℃→1 档（30%）、70 ℃→2 档（50%）、75 ℃→4 档（88%）、
+    80 ℃→5 档（100%）。cooling-levels 保持 0/76/128/178/224/255 不变（30% 为实测
+    最优静音档，25% 即可可靠起转）。dtb 由 74784 B → 75112 B：新增 cpu_alert2(75 ℃)/cpu_alert3(80 ℃)
+    与 map3/map4 三个节点、10 个属性，其余属性逐字节一致。
+
+1.0.10 变更：
+  · 85 ℃ 热降频补上（内核侧缺失，用户态补）：本机内核 CONFIG_CPU_THERMAL=y 但
+    CONFIG_CPU_FREQ_THERMAL 未开，cpufreq cooling device 从未注册，dtb 里 85 ℃
+    passive map 无设备可绑、永远不会降频。引擎新增 cap_apply()，按 SoC 温度分级
+    写 policy0/scaling_max_freq：85 ℃→1416000 / 88 ℃→1104000 / 90 ℃→816000 /
+    92 ℃→408000，降到 82 ℃ 及以下才恢复满频（3 ℃ 回差），只在变化时写一次。
+  · 引擎新增心跳 /run/s2-fan-hdd.alive（每次 timer 拍写一次）。
+  · 新增 fail-safe 三件：s2-thermal-cap-guard.sh + .service + .timer（OnBootSec=60 /
+    OnUnitActiveSec=30）。计时器停摆或引擎被杀导致限频残留时，心跳陈旧 >90 s 且
+    max_freq 仍低于 cpuinfo_max_freq，就把上限还回去（脚本无参可手跑 restore）。
+  · 曲线 conf 仍不进包：CAP_* 全部带内建默认值，装机即可用；要改走手建 conf。
+
 用法：
     python build_base_pkg.py            # 构建 + 自验
     python build_base_pkg.py --check    # 只校验已产出的 .run
@@ -33,7 +61,7 @@ import sys
 import tarfile  # noqa: F401  (保留：便于将来换 tar 载体)
 import zipfile
 
-VER = "1.0.8"
+VER = "1.0.10"
 MARKER = "#__S2_REF_PAYLOAD_BELOW__"
 ZIP_NAME = "s2-ref-base-%s.zip" % VER
 RUN_NAME = "s2-base-pkg-%s.run" % VER
@@ -43,7 +71,7 @@ SELF = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(SELF, "src", "files")
 OUT = os.path.join(SELF, "out")
 
-DTB = "rk3568-wocyber-s2-r2.dtb"
+DTB = "rk3568-wocyber-s2-r3.dtb"
 BOARD = "board.json"
 RTC = "s2-rtc-first.conf"
 SCSI = "scsi-rescan.service"
@@ -55,6 +83,11 @@ FAN_SH = "s2-fan-hdd.sh"
 FAN_SVC = "s2-fan-hdd.service"
 FAN_TMR = "s2-fan-hdd.timer"
 
+# 1.0.10：85 ℃ 热降频的 fail-safe 三件（引擎 cap_apply 的心跳守护）
+CAP_G = "s2-thermal-cap-guard.sh"
+CAP_GSVC = "s2-thermal-cap-guard.service"
+CAP_GTMR = "s2-thermal-cap-guard.timer"
+
 DTB_DST = "/boot/dtb/rockchip/" + DTB
 BOARD_DST = "/boot/board.json"
 FNENV_DST = "/boot/fnEnv.txt"
@@ -63,20 +96,27 @@ SCSI_DST = "/etc/systemd/system/" + SCSI
 FAN_SH_DST = "/usr/local/sbin/" + FAN_SH
 FAN_SVC_DST = "/etc/systemd/system/" + FAN_SVC
 FAN_TMR_DST = "/etc/systemd/system/" + FAN_TMR
+CAP_G_DST = "/usr/local/sbin/" + CAP_G
+CAP_GSVC_DST = "/etc/systemd/system/" + CAP_GSVC
+CAP_GTMR_DST = "/etc/systemd/system/" + CAP_GTMR
 UNIT = SCSI
 TMR_UNIT = FAN_TMR
 FDTFILE_VALUE = "rockchip/" + DTB
 
 # 真源指纹闸：任何一项对不上就拒绝出包
 EXPECT = {
-    DTB: (74788, "db5c54bdd74c5ab02ff39d886b537846a91f3fe2241d4e7302e678f83e40a785"),
+    DTB: (75112, "eb88248523ea13d2713608d480764f5d5891f68dd9491f9d7c32127b8189e490"),
     BOARD: (94, "2d28a64fca119aec8f09ab577082a452c066308db48f6c762fe04f4cd8b891c9"),
     RTC: (306, "072d55318d3a0acd2dfa82a79e00d2a837dceaa8d58de0f47dfa7635e69d2f3d"),
     SCSI: (814, "e194ac5baa841215b707040cd1892710c88f515aeee750dbaeb956d62c90e9a6"),
-    # 以下三项必须与 S2风扇温控-1.2.0.sh 的 --stage 输出逐字节一致（唯一真源闸）
-    FAN_SH: (13187, "442b97a1c2ad7594b0f23c03d211cc4dd27865267f43860391e48967f8c5a510"),
+    # 以下三项必须与 S2风扇温控-1.2.4.sh 的 --stage 输出逐字节一致（唯一真源闸）
+    FAN_SH: (16416, "fbc6433ef4249c38f25b103be124656ba1a076fb672c4b1cf70bad0f8558bdd4"),
     FAN_SVC: (183, "0cdca7b41b25753681291993b9f34d67155e9dd158f30a389b8217e021cd0f2d"),
     FAN_TMR: (161, "503c300231969ba43a8202a53bf9003a56dd4c6307957a194da9933eb0647c49"),
+    # 1.0.10：热降频 fail-safe 三件，与真机 2026-12-22 验证版逐字节一致
+    CAP_G: (1661, "5944aca1d57ffbc1bb44d05582e920c90ef70692028b4cf84bae5e15eaeb06e1"),
+    CAP_GSVC: (190, "daeb23e48b30a2f4a2f04f896ccfa13b003326e44182e4a4fff6ec5e03daaa6c"),
+    CAP_GTMR: (166, "3ffd13da3170fbd0e71448763a412f726e4286e9048a4a9a849a40bb0f7f1d27"),
 }
 
 MTIME = (2026, 1, 1, 0, 0, 0)
@@ -120,7 +160,7 @@ def manifest():
     rows = [
         dict(action="copy", src="files/" + DTB, dst=DTB_DST, mode="644",
              sha256=EXPECT[DTB][1], size=EXPECT[DTB][0],
-             note="r2 定制 DTB（thermal 70/75/85/crit95、hw-tshut105、风扇 0-2/3-5）"),
+             note="r3 定制 DTB（thermal 62/70/75/80 四阶 + passive85 + crit95、hw-tshut105、风扇 30%~100%）"),
         dict(action="copy", src="files/" + BOARD, dst=BOARD_DST, mode="644",
              sha256=EXPECT[BOARD][1], size=EXPECT[BOARD][0],
              note="主板描述改成 wocyber 口径，只留 model + 空 led"),
@@ -133,14 +173,23 @@ def manifest():
              sha256=EXPECT[SCSI][1], size=EXPECT[SCSI][0], note="开机扫 SCSI 总线"),
         dict(action="copy", src="files/" + FAN_SH, dst=FAN_SH_DST, mode="755",
              sha256=EXPECT[FAN_SH][1], size=EXPECT[FAN_SH][0],
-             note="HDD+SoC 风扇温控引擎（只机械盘/只内置 SATA/待机不探测）"),
+             note="HDD+SoC 风扇温控引擎（只机械盘/只内置 SATA/待机不探测；含 85℃ 分级热降频）"),
         dict(action="copy", src="files/" + FAN_SVC, dst=FAN_SVC_DST, mode="644",
              sha256=EXPECT[FAN_SVC][1], size=EXPECT[FAN_SVC][0], note="oneshot 单拍执行"),
         dict(action="copy", src="files/" + FAN_TMR, dst=FAN_TMR_DST, mode="644",
              sha256=EXPECT[FAN_TMR][1], size=EXPECT[FAN_TMR][0],
              note="OnBootSec=90 / OnUnitActiveSec=5 周期调速"),
+        dict(action="copy", src="files/" + CAP_G, dst=CAP_G_DST, mode="755",
+             sha256=EXPECT[CAP_G][1], size=EXPECT[CAP_G][0],
+             note="热降频 fail-safe：引擎心跳陈旧 >90s 且仍被限频时把 max_freq 还回去"),
+        dict(action="copy", src="files/" + CAP_GSVC, dst=CAP_GSVC_DST, mode="644",
+             sha256=EXPECT[CAP_GSVC][1], size=EXPECT[CAP_GSVC][0], note="oneshot 单拍执行"),
+        dict(action="copy", src="files/" + CAP_GTMR, dst=CAP_GTMR_DST, mode="644",
+             sha256=EXPECT[CAP_GTMR][1], size=EXPECT[CAP_GTMR][0],
+             note="OnBootSec=60 / OnUnitActiveSec=30 巡检兜底"),
         dict(action="enable", unit=UNIT, target="multi-user.target", note="开机自启"),
         dict(action="enable", unit=TMR_UNIT, target="timers.target", note="温控周期表自启"),
+        dict(action="enable", unit=CAP_GTMR, target="timers.target", note="热降频兜底巡检自启"),
     ]
     return {
         "name": "s2-base-pkg",
@@ -166,7 +215,8 @@ def build_zip(mf):
             zi.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(zi, data)
         put("manifest.json", json.dumps(mf, ensure_ascii=False, indent=2).encode("utf-8"))
-        for name in (DTB, BOARD, RTC, SCSI, FAN_SH, FAN_SVC, FAN_TMR, FNENV_REF):
+        for name in (DTB, BOARD, RTC, SCSI, FAN_SH, FAN_SVC, FAN_TMR, FNENV_REF,
+                     CAP_G, CAP_GSVC, CAP_GTMR):
             put("files/" + name, open(os.path.join(SRC, name), "rb").read())
         put("README.txt", (
             "s2-base-pkg 基础包 %s —— 参考库\n"
@@ -198,6 +248,7 @@ HEAD = r'''#!/bin/sh
 #   files/@RTC@        @RTC_SIZE@ B  sha256 @RTC_SHA@
 #   files/@SCSI@       @SCSI_SIZE@ B  sha256 @SCSI_SHA@
 #   files/@FNENV_REF@  仅审计留档，永不参与部署
+#   files/s2-thermal-cap-guard.sh/.service/.timer   85℃ 热降频 fail-safe 三件
 #   manifest.json        每项 action / dst / mode / sha256
 #
 # fnEnv.txt 特殊：只 setkey 改 fdtfile= 一行，绝不整文件覆盖
@@ -684,8 +735,8 @@ def verify_run(path, zip_sha):
     for name, (size, sha) in EXPECT.items():
         if got.get(name) != sha:
             errs.append("zip 内 %s sha256 不符" % name)
-    if len(mfj.get("files", [])) != 10:
-        errs.append("manifest 项数不是 10")
+    if len(mfj.get("files", [])) != 14:
+        errs.append("manifest 项数不是 14")
     return payload, names, mfj, errs
 
 
@@ -701,15 +752,19 @@ B64_MARKER = "#__S2_REF_B64_BELOW__"      # 窗口版：其后全是 base64，�
 def image_manifest():
     """gen-image.sh 的 install.manifest：TAB 分列，src 不带 files/，boot 不带 /boot。"""
     rows = [
-        ("boot", "/dtb/rockchip/" + DTB, DTB, "644", "r2 定制 DTB（thermal 70/75/85/crit95、hw-tshut105、风扇 0-2/3-5）"),
+        ("boot", "/dtb/rockchip/" + DTB, DTB, "644", "r3 定制 DTB（thermal 62/70/75/80 四阶 + passive85 + crit95、hw-tshut105、风扇 30%~100%）"),
         ("boot", "/board.json", BOARD, "644", "主板描述（wocyber 口径，只留 model + 空 led）"),
         ("root", RTC_DST, RTC, "644", "modules-load 抢先加载 rtc_hym8563，退出 udev 竞态"),
         ("root", SCSI_DST, SCSI, "644", "开机扫 SCSI 总线（独立 unit）"),
-        ("root", FAN_SH_DST, FAN_SH, "755", "HDD+SoC 风扇温控引擎（只机械盘/只内置 SATA/待机不探测）"),
+        ("root", FAN_SH_DST, FAN_SH, "755", "HDD+SoC 风扇温控引擎（含 85℃ 分级热降频）"),
         ("root", FAN_SVC_DST, FAN_SVC, "644", "温控 oneshot 单拍执行"),
         ("root", FAN_TMR_DST, FAN_TMR, "644", "温控周期表 OnBootSec=90 / OnUnitActiveSec=5"),
+        ("root", CAP_G_DST, CAP_G, "755", "热降频 fail-safe 巡检脚本"),
+        ("root", CAP_GSVC_DST, CAP_GSVC, "644", "热降频兜底 oneshot"),
+        ("root", CAP_GTMR_DST, CAP_GTMR, "644", "热降频兜底 OnBootSec=60 / OnUnitActiveSec=30"),
         ("enable", "multi-user.target", UNIT, "", "开机自启"),
         ("enable", "timers.target", TMR_UNIT, "", "温控周期表自启"),
+        ("enable", "timers.target", CAP_GTMR, "", "热降频兜底巡检自启"),
         ("fnenv", "fdtfile=" + FDTFILE_VALUE, "", "", "只改这一行：kernelfile/extraargs/console 保持镜像原值"),
     ]
     head = "# gen-image.sh 专用清单：TAB 分列，勿用空格对齐\n"
@@ -741,7 +796,8 @@ def image_manifest_selfcheck(text):
                 errs.append("行%d src 带了 files/ 前缀" % i)
             if k == "root" and not f[1].startswith("/etc/systemd/system/" + UNIT) \
                and f[1] != RTC_DST and f[1] != SCSI_DST \
-               and f[1] not in (FAN_SH_DST, FAN_SVC_DST, FAN_TMR_DST):
+               and f[1] not in (FAN_SH_DST, FAN_SVC_DST, FAN_TMR_DST,
+                                CAP_G_DST, CAP_GSVC_DST, CAP_GTMR_DST):
                 errs.append("行%d root 落点可疑：%s" % (i, f[1]))
         if k == "fnenv" and "=" not in f[1]:
             errs.append("行%d fnenv 不是 key=value" % i)
@@ -762,7 +818,8 @@ def build_image_payload():
             ti.uname = ti.gname = "root"
             tf.addfile(ti, io.BytesIO(data))
         put("install.manifest", man.encode("utf-8"))
-        for name in (DTB, BOARD, RTC, SCSI, FAN_SH, FAN_SVC, FAN_TMR):
+        for name in (DTB, BOARD, RTC, SCSI, FAN_SH, FAN_SVC, FAN_TMR,
+                     CAP_G, CAP_GSVC, CAP_GTMR):
             put("files/" + name, open(os.path.join(SRC, name), "rb").read())
     gz = io.BytesIO()
     with __import__("gzip").GzipFile(fileobj=gz, mode="wb", compresslevel=9, mtime=0) as g:
@@ -784,6 +841,10 @@ IMG_HEAD = r'''#!/usr/bin/env bash
 #   /etc/systemd/system/@FANSVC@ @FANSVC_SIZE@ B  @FANSVC_SHA@
 #   /etc/systemd/system/@FANTMR@ @FANTMR_SIZE@ B  @FANTMR_SHA@
 #   并 enable @FANTMR@ → timers.target
+#   /usr/local/sbin/@CAPG@       @CAPG_SIZE@ B  @CAPG_SHA@   （热降频 fail-safe，755）
+#   /etc/systemd/system/@CAPGSVC@ @CAPGSVC_SIZE@ B  @CAPGSVC_SHA@
+#   /etc/systemd/system/@CAPGTMR@ @CAPGTMR_SIZE@ B  @CAPGTMR_SHA@
+#   并 enable @CAPGTMR@ → timers.target
 #   注意：/etc/s2-fan-hdd.conf 不进包 —— 引擎内建默认曲线、只 source 不生成，
 #         用户手调后不会被自愈回写覆盖。
 #   改 /boot/fnEnv.txt：fdtfile=@FDTFILE@（只这一行）
@@ -835,6 +896,11 @@ def render_img_head(payload_sha):
         ("@FANSVC_SHA@", shas[FAN_SVC]),
         ("@FANTMR@", FAN_TMR), ("@FANTMR_SIZE@", str(sizes[FAN_TMR])),
         ("@FANTMR_SHA@", shas[FAN_TMR]),
+        ("@CAPG@", CAP_G), ("@CAPG_SIZE@", str(sizes[CAP_G])), ("@CAPG_SHA@", shas[CAP_G]),
+        ("@CAPGSVC@", CAP_GSVC), ("@CAPGSVC_SIZE@", str(sizes[CAP_GSVC])),
+        ("@CAPGSVC_SHA@", shas[CAP_GSVC]),
+        ("@CAPGTMR@", CAP_GTMR), ("@CAPGTMR_SIZE@", str(sizes[CAP_GTMR])),
+        ("@CAPGTMR_SHA@", shas[CAP_GTMR]),
         ("@FDTFILE@", FDTFILE_VALUE),
     ):
         out = out.replace(k, v)

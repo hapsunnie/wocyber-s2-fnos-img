@@ -1,0 +1,7 @@
+[Unit]
+Description=S2 thermal cap fail-safe (restore cpufreq max when engine heartbeat stale)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/s2-thermal-cap-guard.sh

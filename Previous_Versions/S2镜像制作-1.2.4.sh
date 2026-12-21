@@ -32,7 +32,7 @@
 #     /etc/systemd/system/s2-fan-hdd.service
 #     /etc/systemd/system/s2-fan-hdd.timer  OnBootSec=90 / OnUnitActiveSec=5
 #     enable → timers.target.wants/s2-fan-hdd.timer
-#   曲线 conf 不进包：引擎内建默认（SoC 70/75/85 → 1/2/5；HDD 45/50/55 → 2/3/5），
+#   曲线 conf 不进包：引擎内建默认（SoC 62/70/75/80 → 1/2/4/5；HDD 45/50/55 → 2/3/5），
 #   不嵌 /etc/s2-fan-hdd.conf：引擎只 source、不会自动生成，要改曲线得手建；
 #   好处：OTA 覆盖系统区后，自愈重放 base manifest 即把温控挂回来，无需第二套逻辑。
 #

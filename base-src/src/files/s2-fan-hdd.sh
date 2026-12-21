@@ -6,11 +6,15 @@
 # 1.2.2：state 里的 (档, 阈值) 若不在当前 HDD_CURVE 里（用户改过 conf），丢弃回差沿用。
 #   1.2.1 及以前，改 conf 后老阈值仍参与回差判定，盘温卡在 老阈值-HYST 之上时风扇
 #   会一直停在旧档，新曲线等于不生效。现在曲线一变即重算，无需人工删 /run 的 state。
+# 1.0.9：锚点与 dtb 的 trips 对齐（62 ℃ 起转 / 70 ℃ 50% / 75 ℃ 88% / 80 ℃ 全速），两条控制路径
+#   同一组温度点；SoC 侧增加 SOC_HYST 回差（state 追加第三列存 SoC 档位），
+#   SOC_HYST=0 时退化为纯阶梯，即 1.0.8 及以前的行为。
 set -u
 CONF="${S2FAN_CONF:-/etc/s2-fan-hdd.conf}"
 [ -f "$CONF" ] && . "$CONF"
 
-SOC_CURVE="${SOC_CURVE:-70000:1 75000:2 85000:5}"
+SOC_CURVE="${SOC_CURVE:-62000:1 70000:2 75000:4 80000:5}"
+SOC_HYST="${SOC_HYST:-2000}"
 HDD_CURVE="${HDD_CURVE:-45000:2 50000:3 55000:5}"
 HDD_HYST="${HDD_HYST:-2000}"
 HDD_ONLY_ROTATIONAL="${HDD_ONLY_ROTATIONAL:-1}"
@@ -259,7 +263,59 @@ gov_release() {
     return 0
 }
 
+
+# ---------------------------------------------------------------- 85℃ 热降频
+# 2026-12-21：本机内核 CONFIG_CPU_THERMAL=y、dtb 的 cpu_passive(85℃) 也正确绑了
+# cpu@0..3，但 cpufreq 冷却设备从未注册（/sys/class/thermal 只有 pwm-fan 一个），
+# 85℃ passive map 无设备可绑、因此永远不会降频。这里用 scaling_max_freq 在用户态
+# 补上：分级限频 + 3℃ 回差，只在变化时写一次并记日志。
+CAP_ENABLE="${CAP_ENABLE:-1}"
+CAP_T1="${CAP_T1:-85000}"; CAP_F1="${CAP_F1:-1416000}"
+CAP_T2="${CAP_T2:-88000}"; CAP_F2="${CAP_F2:-1104000}"
+CAP_T3="${CAP_T3:-90000}"; CAP_F3="${CAP_F3:-816000}"
+CAP_T4="${CAP_T4:-92000}"; CAP_F4="${CAP_F4:-408000}"
+CAP_BACK="${CAP_BACK:-82000}"
+CAP_STATE="${CAP_STATE:-/run/s2-fan-hdd.capfreq}"
+ALIVE="${ALIVE:-/run/s2-fan-hdd.alive}"
+CPUFREQ_POLICY="${CPUFREQ_POLICY:-/sys/devices/system/cpu/cpufreq/policy0}"
+
+cap_apply() {
+    [ "$CAP_ENABLE" = "1" ] || return 0
+    [ -w "$CPUFREQ_POLICY/scaling_max_freq" ] || return 0
+    t=$(read_soc)
+    case "$t" in ''|*[!0-9]*) return 0 ;; esac
+    pmax=$(cat "$CPUFREQ_POLICY/cpuinfo_max_freq" 2>/dev/null)
+    case "$pmax" in ''|*[!0-9]*) return 0 ;; esac
+    cur=$(cat "$CPUFREQ_POLICY/scaling_max_freq" 2>/dev/null || echo "$pmax")
+    last=$(cat "$CAP_STATE" 2>/dev/null || echo "$pmax")
+    case "$last" in ''|*[!0-9]*) last=$pmax ;; esac
+
+    if   [ "$t" -ge "$CAP_T4" ]; then want=$CAP_F4
+    elif [ "$t" -ge "$CAP_T3" ]; then want=$CAP_F3
+    elif [ "$t" -ge "$CAP_T2" ]; then want=$CAP_F2
+    elif [ "$t" -ge "$CAP_T1" ]; then want=$CAP_F1
+    elif [ "$t" -le "$CAP_BACK" ]; then want=$pmax
+    elif [ "$last" = "$pmax" ]; then want=$pmax
+    else want=$last; fi
+
+    [ "$want" -lt "$CAP_F4" ] && want=$CAP_F4
+    [ "$want" -gt "$pmax" ] && want=$pmax
+
+    [ "$want" = "$cur" ] && [ "$want" = "$last" ] && return 0
+    if printf '%s\n' "$want" > "$CPUFREQ_POLICY/scaling_max_freq" 2>/dev/null; then
+        printf '%s\n' "$want" > "$CAP_STATE" 2>/dev/null || true
+        if [ "$want" = "$pmax" ]; then
+            log "SoC ${t} → 解除热降频，max_freq 恢复 ${want}"
+        else
+            log "SoC ${t} → 热降频，max_freq ${cur} → ${want}"
+        fi
+    fi
+    return 0
+}
+
 main() {
+    : > "$ALIVE" 2>/dev/null || true
+    cap_apply
     # 让位检查必须放在最前：宁可这拍不写，也不能和 s2hw-daemon 抢 pwm1
     if hwctl_owns; then
         set_owner hwctl
@@ -281,22 +337,34 @@ main() {
         none)  HDD_NOTE=' 传感器无读数' ;;
     esac
 
-    WANT=0
-    if [ -n "$SOC" ]; then
-        WANT=$(level_of "$SOC" "$SOC_CURVE")
-    fi
-
-    LAST_L=0; LAST_T=0
+    LAST_L=0; LAST_T=0; LAST_S=0
     if [ -f "$STATE" ]; then
-        read -r LAST_L LAST_T < "$STATE" 2>/dev/null || true
+        read -r LAST_L LAST_T LAST_S < "$STATE" 2>/dev/null || true
         case "${LAST_L:-}" in ''|*[!0-9]*) LAST_L=0 ;; esac
         case "${LAST_T:-}" in ''|*[!0-9]*) LAST_T=0 ;; esac
+        case "${LAST_S:-}" in ''|*[!0-9]*) LAST_S=0 ;; esac
         # 1.2.2：state 与当前曲线不自洽 → 丢弃沿用，按新曲线重算（改 conf 立即生效）
         if [ "$LAST_L" -gt 0 ] && ! carry_ok "$LAST_L" "$LAST_T"; then
             log "曲线已变（state ${LAST_L}/${LAST_T} 不在当前 HDD_CURVE），丢弃回差沿用"
             LAST_L=0; LAST_T=0
         fi
     fi
+
+    # SoC 档位：阶梯查表 + 回差。降档要低于“上一档阈值 - SOC_HYST”，
+    # 否则 62 ℃ 这种贴着常态温度（50~60 ℃）的锚点会被 ±1 ℃ 抖动打成 0↔1 反复启停。
+    WANT=0
+    if [ -n "$SOC" ]; then
+        WANT=$(level_of "$SOC" "$SOC_CURVE")
+        if [ "$SOC_HYST" -gt 0 ] && [ "$WANT" -lt "$LAST_S" ]; then
+            TH=$(trip_of "$LAST_S" "$SOC_CURVE" || echo 0)
+            if [ "$TH" -gt 0 ] && [ "$SOC" -gt $((TH - SOC_HYST)) ]; then
+                WANT=$LAST_S
+            fi
+        fi
+    else
+        WANT=$LAST_S
+    fi
+    WANT_S=$WANT
     NEW_HDD_L=0; NEW_HDD_T=0
     if [ -n "$HDD" ]; then
         NEW_HDD_L=$(level_of "$HDD" "$HDD_CURVE")
@@ -326,7 +394,7 @@ main() {
             exit 1
         fi
     fi
-    printf '%s %s\n' "$NEW_HDD_L" "$NEW_HDD_T" > "$STATE" 2>/dev/null || true
+    printf '%s %s %s\n' "$NEW_HDD_L" "$NEW_HDD_T" "$WANT_S" > "$STATE" 2>/dev/null || true
     exit 0
 }
 

@@ -2,5 +2,5 @@ verbosity=1
 bootlogo=false
 console=both
 extraargs=cma=256M
-fdtfile=rockchip/rk3568-wocyber-s2-r2.dtb
+fdtfile=rockchip/rk3568-wocyber-s2-r3.dtb
 kernelfile=vmlinuz-6.18.18.c1276-trim

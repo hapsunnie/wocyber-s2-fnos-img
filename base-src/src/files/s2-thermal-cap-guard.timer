@@ -1,0 +1,10 @@
+[Unit]
+Description=S2 thermal cap fail-safe timer (30 s)
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=30
+Unit=s2-thermal-cap-guard.service
+
+[Install]
+WantedBy=timers.target
