@@ -152,7 +152,7 @@ tail -5 /var/log/s2-fan-hdd.log
 | 风扇引擎 | 1.2.4（脚本 42,119 B / 引擎 16,416 B） | 1.2.3 | 新增 `cap_apply()` 分级热降频 + 心跳；产出 guard 三件 |
 | 自愈 | 2.0.2 | 2.0.1 | 三档 a/b/c 由镜像脚本 `--model 1\|2\|3` 选择 |
 | 硬件管家 | 2.0.5 | 2.0.4 | native 交回内嵌引擎，卡片 1.2.4 |
-| S2 NPU 修复 | 1.1.0（可选 fpk） | 1.0.0 | 三动作对齐应用中心（启用/停用/卸载）+ 检测屏；OTA 换内核后点「启用」即重装激活。绕官方 rk356x NPU bug，**不进镜像** |
+| S2 NPU 修复 | 1.1.0（独立仓库 [`npu-fix`](https://github.com/hapsunnie/npu-fix)） | 1.0.0 | 三动作对齐应用中心（启用/停用/卸载）+ 检测屏；OTA 换内核后点「启用」即重装激活。绕官方 rk356x NPU bug，**不进镜像、也不在本仓库** |
 
 ## 8. 指纹
 
@@ -162,8 +162,9 @@ tail -5 /var/log/s2-fan-hdd.log
 fbc6433ef4249c38f25b103be124656ba1a076fb672c4b1cf70bad0f8558bdd4  s2-fan-hdd.sh        (16416 B)
 d2405065ce8ecff50a162e9c963b0b1fa31106a43665f3eab6a5b505fa20df58  pkg/s2-base-pkg-1.0.10.run (48587 B)
 60b4d7b24bc8837bfd7b8af9d7c38a067c246fb106c992631002850fc6da768c  pkg/s2-ref-base-1.0.10.zip  (28837 B)
-25254895034c856c1082b6e66b15cfa5ffda5d0ea22068d8d0030c1392c4ebd3  pkg/S2-npu-fix-1.1.0.fpk  (142363 B)
 ```
+
+NPU 修复 fpk 的指纹与源码已不在本仓库，见 [`npu-fix`](https://github.com/hapsunnie/npu-fix)。
 
 **Release 资产用 ASCII 名**（GitHub 上传端点会把中文名截成 `S2.-1.2.1.sh`，所以只能这样），对照：
 
@@ -176,41 +177,33 @@ d2405065ce8ecff50a162e9c963b0b1fa31106a43665f3eab6a5b505fa20df58  pkg/s2-base-pk
 | `S2-heal-2.0.2.run` | `pkg/S2自愈-2.0.2.run` |
 | `S2-hwctl-2.0.5.fpk` | `pkg/S2硬件管家-2.0.5.fpk` |
 
-## 9. S2 NPU 修复（可选 fpk，不进镜像）
+## 9. S2 NPU 修复（独立仓库 `npu-fix`，不进镜像）
 
 fnOS ARM 在 RK3568 上 NPU 不工作（监控面板 NPU 恒 0%、相册人脸识别回退 CPU/ONNX），是**官方 bug**，1011 镜像和 1202 OTA 都带。根因：RK3568 是 RKNPU lite，不支持 `--rknn_core_mask`，ai_manager 下发失败后走 `failedBootCmdCache` **永久降级 ONNX**，重启也清不掉。
 
-这是增值功能（不是刚需），所以**不嵌镜像**，做成独立 fpk 让需要的人在应用中心装：
+这是增值功能（不是刚需），**不嵌镜像**，做成独立 fpk 让需要的人在应用中心装。源码、打包器、成品与逐版本校验记录已于 2026-12-31 迁到独立仓库：
 
-```
-pkg/S2-npu-fix-1.1.0.fpk
-```
+**<https://github.com/hapsunnie/npu-fix>** —— 当前成品 `pkg/S2-npu-fix-1.1.0.fpk`
+
+**仅适用于智小惠 / Wocyber S2 与 升腾铁牛 Tero1 NAS**（同为 RK3568 / RKNPU lite，跑 fnOS ARM 且已装 AI Runtime RK3568）；其他 RK3568 板子未验证、不在支持范围，非 RK3568 机型闸口直接拦。
 
 - **改动范围**：只替换 `/usr/trim/lib/ai_manager` 下三个同名包装器（face_det 把 ONNX 启动命令改写成 RKNN；txt2vec / img2vec 剥 core_mask），原程序备份 `*.real`。不碰内核、DTB、`/boot`、不装驱动、不改任何 unit。
 - **安装闸口**（任一条不满足就阻断安装）：机型 RK3568 / ai_manager 与三个子进程在位 / AI Runtime + `face_det.rk3568.rknn` `face_rec.rk3568.rknn` / **本机程序或运行库里确实存在 `core_mask`**（找不到就判定官方已修，拒绝安装）。
 - **回滚**：应用中心卸载 = 从 `*.real` 还原三处程序 + 重启 ai_manager。
 - **时效**：官方 OTA 修好后包装器会被覆盖、闸口也会自己拦住，届时卸载即可。
-- **装不上应用中心的机器**（刚刷机、还没建存储空间）：这个包帮不了你，它不随镜像走。要 NPU 就跑一次 `npu-fix-src/app/scripts/fnos_s2_npu_fix.sh`。
-
-源码与打包（payload 与 fpk 共用同一份脚本，单一真源）：
-
-```
-npu-fix-src/app/scripts/fnos_s2_npu_fix.sh   补丁本体（status / enable / stop / uninstall，对应启用/停用/卸载）
-npu-fix-src/app/scripts/precheck.sh          安装闸口
-npu-fix-src/{cmd,wizard,config}              fpk 外壳（薄壳，不含补丁逻辑）
-scripts/S2-NPU修复-打包.py                    可复现打包：python 脚本 --ver 1.1.0
-```
+- **装不上应用中心的机器**（刚刷机、还没建存储空间）：这个包帮不了你，它不随镜像走。要 NPU 就去 `npu-fix` 仓库直接跑 `app-src/app/scripts/fnos_s2_npu_fix.sh`。
 
 ## 10. 目录
 
 ```
 scripts/           当前版镜像脚本 + 风扇温控脚本
-pkg/               基础包、自愈、管家、NPU 修复成品（可直接下载）
+pkg/               基础包、自愈、管家成品（可直接下载）
 base-src/          基础包源码与素材（build_base_pkg.py + src/files）
-npu-fix-src/       NPU 修复 fpk 源码（payload + 闸口 + 外壳）
 docs/              校验/改动记录
 Previous_Versions/ 历史版本归档
 ```
+
+NPU 修复（源码 + 打包器 + 成品）已独立为 [`npu-fix`](https://github.com/hapsunnie/npu-fix) 仓库，本仓库只保留上面这份说明。
 
 ## 10. 许可
 
