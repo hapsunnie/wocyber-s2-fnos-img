@@ -1,0 +1,36 @@
+{
+  "schema_version": "moo",
+  "source_info": {
+    "name": "wocyber-s2-fnos-img",
+    "author": "hapsunnie",
+    "homepage": "https://github.com/hapsunnie/wocyber-s2-fnos-img",
+    "description": "Wocyber S2（RK3568）FNOS 镜像与配套修复包。",
+    "updated_at": "2026-12-16T23:33:20+08:00"
+  },
+  "apps": {
+    "s2npufix": {
+      "display_name": "S2 NPU 修复（RK3568）",
+      "version": "1.1.0",
+      "app_type": "fpk",
+      "platform": ["arm"],
+      "install_type": "系统空间",
+      "min_fnos": "0.9.0",
+      "categories": ["驱动"],
+      "desc": "修 fnOS ARM 在 RK3568（RKNPU lite）上 NPU 不工作的问题：监控面板 NPU 占用一直 0%、相册「使用人脸识别」回退到 CPU/ONNX。根因是 --rknn_core_mask 参数 RKNPU lite 不支持，ai_manager 下发失败后把该能力永久降级。本包在三处模型子进程上套同名包装器：txt2vec / img2vec 剥掉 core_mask，face_det 把 ONNX 启动命令改写成 RKNN。应用中心只有启用 / 停用 / 卸载三个动作，启用幂等，OTA 换过内核后再点一次「启用」即检测并重装激活。不碰内核、DTB、/boot，也不改任何服务单元。",
+      "changelog": "按钮口径对齐应用中心：只有启用 / 停用 / 卸载；启用幂等、系统 OTA 换过内核后点一次即重装激活；新增检测报告（机型与内核、上次启用时的内核、三处现状、*.real 备份、core_mask 证据数、NPU 负载）；应用中心状态改为按「三处是否都是本版包装器」判定，被覆盖后如实显示未运行。",
+      "download_url": "https://github.com/hapsunnie/wocyber-s2-fnos-img/releases/download/v1.2.2/S2-npu-fix-1.1.0.fpk",
+      "sha256": "25254895034c856c1082b6e66b15cfa5ffda5d0ea22068d8d0030c1392c4ebd3",
+      "size": 0.14,
+      "size_bytes": 142363,
+      "icon_url": "npu-fix-src/ICON_256.PNG",
+      "readme_url": "README.md",
+      "author": "hapsunnie",
+      "author_url": "https://github.com/hapsunnie",
+      "distributor": "hapsunnie",
+      "homepage": "https://github.com/hapsunnie/wocyber-s2-fnos-img",
+      "bug_report_url": "https://github.com/hapsunnie/wocyber-s2-fnos-img/issues",
+      "license": "MIT",
+      "updated_at": "2026-12-16T23:33:20+08:00"
+    }
+  }
+}
